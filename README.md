@@ -8,7 +8,7 @@ The URL will be `https://taufiqali-sketch.github.io/employee-attendance-system/`
 
 ## Shared real-time data setup
 
-The original attendance page is preserved and connects to the public Supabase project `vufwhzisiuutlwzwpqat`. Run the current [`schema.sql`](schema.sql) in that project's **SQL Editor**. Run it again if you previously ran an older version; the current schema also enables shared shift settings. When connected, the page header shows **Shared cloud connected — live updates on**.
+The original attendance page is preserved and connects to the public Supabase project `vufwhzisiuutlwzwpqat`. Run the current [`schema.sql`](schema.sql) in that project's **SQL Editor**. Run it again if you previously ran an older version; the current schema also enables shared shift settings. When connected, the page header shows **Shared cloud connected — live updates on**. Connection requests time out with a visible error and a **Retry** button instead of staying stuck.
 
 Only the anon/public key belongs in this browser app. Never put a `service_role` key in HTML or a public repository.
 

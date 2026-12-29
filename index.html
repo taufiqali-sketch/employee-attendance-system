@@ -29,7 +29,10 @@
         <div class="truncate">
           <h1 class="text-base sm:text-lg font-bold text-slate-900 truncate">Attendance Management System</h1>
           <p id="sessionBadge" class="text-xs text-slate-500 truncate">Not signed in</p>
-          <p id="cloudStatus" class="text-xs text-amber-700 truncate">Connecting to shared cloud…</p>
+          <div class="flex items-center gap-2">
+            <p id="cloudStatus" class="text-xs text-amber-700 truncate">Connecting to shared cloud…</p>
+            <button id="cloudRetry" type="button" onclick="connectCloud()" class="hidden shrink-0 text-xs font-semibold text-indigo-600 hover:underline">Retry</button>
+          </div>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -515,10 +518,17 @@
       window._toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
     }
 
-    function setCloudStatus(message, connected = false) {
+    function setCloudStatus(message, connected = false, retryable = false) {
       const el = document.getElementById('cloudStatus');
       el.textContent = message;
       el.className = `text-xs truncate ${connected ? 'text-emerald-700' : 'text-amber-700'}`;
+      document.getElementById('cloudRetry').classList.toggle('hidden', !retryable);
+    }
+
+    function cloudIsLoading() {
+      if (!cloudLoading) return false;
+      showToast('Wait for shared data to finish loading.', true);
+      return true;
     }
 
     function queueCloudSync() {
@@ -547,7 +557,7 @@
         }
       }).catch(error => {
         console.error('Shared cloud sync failed:', error);
-        setCloudStatus(`Cloud sync error: ${error.message}`);
+        setCloudStatus(`Cloud sync error: ${error.message}`, false, true);
         showToast(`Cloud sync failed: ${error.message}`, true);
       });
     }
@@ -583,14 +593,26 @@
     }
 
     async function connectCloud() {
+      if (cloudLoading) return;
       if (!window.supabase?.createClient) {
-        setCloudStatus('Shared cloud client did not load');
+        setCloudStatus('Shared cloud client did not load', false, true);
         return;
       }
-      cloud = window.supabase.createClient(CLOUD_CONFIG.url, CLOUD_CONFIG.anonKey);
       cloudLoading = true;
       setCloudStatus('Connecting to shared cloud…');
       try {
+        cloudChannel?.unsubscribe();
+        cloudChannel = null;
+        cloud = window.supabase.createClient(CLOUD_CONFIG.url, CLOUD_CONFIG.anonKey, {
+          global: {
+            fetch: (input, options = {}) => {
+              const controller = new AbortController();
+              const timeout = window.setTimeout(() => controller.abort(), 15000);
+              return window.fetch(input, { ...options, signal: controller.signal })
+                .finally(() => window.clearTimeout(timeout));
+            }
+          }
+        });
         const { data, error } = await cloud.from('ams_records').select('kind,id,record');
         if (error) throw error;
         for (const kind of CLOUD_KINDS) {
@@ -611,21 +633,33 @@
           for (const { kind, id, record } of missingRecords) cloudSnapshot[kind].set(id, record);
         }
         cloudLoading = false;
+        let isSubscribed = false;
+        let channelTimeout;
         cloudChannel = cloud
           .channel('ams-live-updates')
           .on('postgres_changes', { event: '*', schema: 'public', table: 'ams_records' }, applyCloudChange)
           .subscribe(status => {
-            if (status === 'SUBSCRIBED') setCloudStatus('Shared cloud connected — live updates on', true);
+            if (status === 'SUBSCRIBED') {
+              isSubscribed = true;
+              window.clearTimeout(channelTimeout);
+              setCloudStatus('Shared cloud connected — live updates on', true);
+            }
             else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-              setCloudStatus('Shared data loaded; live updates disconnected');
+              window.clearTimeout(channelTimeout);
+              setCloudStatus('Shared data loaded; live updates disconnected', false, true);
             }
           });
+        if (!isSubscribed) {
+          channelTimeout = window.setTimeout(() => {
+            setCloudStatus('Shared data loaded; live updates timed out', false, true);
+          }, 12000);
+        }
         refreshCloudViews();
       } catch (error) {
         cloud = null;
         cloudLoading = false;
         console.error('Shared cloud connection failed:', error);
-        setCloudStatus(`Shared cloud unavailable: ${error.message}`);
+        setCloudStatus(`Shared cloud unavailable: ${error.message}`, false, true);
       }
     }
 
@@ -724,6 +758,7 @@
 
     function handleLogin(e) {
       e.preventDefault();
+      if (cloudIsLoading()) return;
       const u = document.getElementById('loginUsername').value.trim();
       const p = document.getElementById('loginPassword').value;
       const pHash = hashSecret(p);
@@ -824,6 +859,7 @@
     }
 
     function performCheckIn() {
+      if (cloudIsLoading()) return;
       const emp = state.employees.find(x => x.id === state.selectedEmployeeId);
       if (!emp) return;
       if (emp.status !== 'Active') return showToast('Employee is Inactive', true);
@@ -843,6 +879,7 @@
     }
 
     function performCheckOut() {
+      if (cloudIsLoading()) return;
       const emp = state.employees.find(x => x.id === state.selectedEmployeeId);
       if (!emp) return;
       const today = getTodayISO();
@@ -958,6 +995,7 @@
 
     function saveEmployee(e) {
       e.preventDefault();
+      if (cloudIsLoading()) return;
       const editId = document.getElementById('empEditId').value;
       const data = {
         code: document.getElementById('empCode').value.trim() || nextEmployeeCode(),
@@ -1002,6 +1040,7 @@
     }
 
     function deleteEmployee(id) {
+      if (cloudIsLoading()) return;
       state.employees = state.employees.filter(x => x.id !== id);
       saveState();
       renderEmployeeMaster();
@@ -1046,6 +1085,7 @@
     }
 
     function handleBulkUpload(e) {
+      if (cloudIsLoading()) return;
       const file = e.target.files?.[0];
       if (!file) return;
       const reader = new FileReader();
@@ -1123,6 +1163,7 @@
 
     function saveLeaveRecord(e) {
       e.preventDefault();
+      if (cloudIsLoading()) return;
       const employeeId = document.getElementById('leaveEmployeeId').value;
       const date = document.getElementById('leaveDate').value;
       const type = document.getElementById('leaveType').value;
@@ -1162,6 +1203,7 @@
     }
 
     function deleteLeaveRecord(id) {
+      if (cloudIsLoading()) return;
       state.leaves = state.leaves.filter(l => l.id !== id);
       saveState();
       renderEmployeeLeaveBalances();
@@ -1227,6 +1269,7 @@
 
     function saveShift(e) {
       e.preventDefault();
+      if (cloudIsLoading()) return;
       const editId = document.getElementById('shiftEditId').value;
       const offDays = [...document.querySelectorAll('#shiftOffDays input:checked')].map(i => Number(i.value));
       const isDefault = document.getElementById('shiftDefault').checked;
@@ -1266,6 +1309,7 @@
     }
 
     function deleteShift(id) {
+      if (cloudIsLoading()) return;
       if (state.shifts.length <= 1) return showToast('At least one shift is required', true);
       state.shifts = state.shifts.filter(s => s.id !== id);
       saveState();
@@ -1289,6 +1333,7 @@
     }
 
     function bulkAssignShift() {
+      if (cloudIsLoading()) return;
       const dept = document.getElementById('bulkDeptSelect').value;
       const shiftId = document.getElementById('bulkShiftSelect').value;
       if (!dept || !shiftId) return;
