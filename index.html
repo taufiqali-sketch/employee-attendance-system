@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Employee Attendance Management System</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -454,6 +453,7 @@
     let cloud = null;
     let cloudChannel = null;
     let cloudLoading = false;
+    let supabaseScriptPromise = null;
     let cloudSnapshot = Object.fromEntries(CLOUD_KINDS.map(kind => [kind, new Map()]));
     let cloudSyncQueue = Promise.resolve();
 
@@ -525,6 +525,33 @@
       document.getElementById('cloudRetry').classList.toggle('hidden', !retryable);
     }
 
+    function ensureSupabaseClient() {
+      if (window.supabase?.createClient) return Promise.resolve();
+      if (!supabaseScriptPromise) {
+        supabaseScriptPromise = new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+          const timeout = window.setTimeout(() => {
+            reject(new Error('Supabase client library timed out. Check access to cdn.jsdelivr.net and retry.'));
+          }, 12000);
+          script.onload = () => {
+            window.clearTimeout(timeout);
+            if (window.supabase?.createClient) resolve();
+            else reject(new Error('Supabase client library loaded without its client.'));
+          };
+          script.onerror = () => {
+            window.clearTimeout(timeout);
+            reject(new Error('Could not load the Supabase client library. Check access to cdn.jsdelivr.net and retry.'));
+          };
+          document.head.appendChild(script);
+        }).catch(error => {
+          supabaseScriptPromise = null;
+          throw error;
+        });
+      }
+      return supabaseScriptPromise;
+    }
+
     function cloudIsLoading() {
       if (!cloudLoading) return false;
       showToast('Wait for shared data to finish loading.', true);
@@ -594,13 +621,10 @@
 
     async function connectCloud() {
       if (cloudLoading) return;
-      if (!window.supabase?.createClient) {
-        setCloudStatus('Shared cloud client did not load', false, true);
-        return;
-      }
       cloudLoading = true;
       setCloudStatus('Connecting to shared cloud…');
       try {
+        await ensureSupabaseClient();
         cloudChannel?.unsubscribe();
         cloudChannel = null;
         cloud = window.supabase.createClient(CLOUD_CONFIG.url, CLOUD_CONFIG.anonKey, {
