@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Attendance Management System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: Inter, sans-serif; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-800">
+  <header class="sticky top-0 z-20 border-b border-slate-200 bg-white/95">
+    <div class="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
+      <div class="flex min-w-0 items-center gap-3">
+        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-lg font-bold text-white">A</div>
+        <div class="truncate">
+          <h1 class="truncate text-base font-bold text-slate-900 sm:text-lg">Attendance Management System</h1>
+          <p id="sessionBadge" class="truncate text-xs text-slate-500">Not signed in</p>
+        </div>
+      </div>
+      <button id="logoutBtn" hidden onclick="logout()" class="rounded-xl bg-rose-600 px-3.5 py-2 text-sm font-semibold text-white">Logout</button>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+    <section id="loginView" class="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+      <div class="mb-6 text-center">
+        <span class="mb-3 inline-flex rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">Role-Based Access</span>
+        <h2 class="text-2xl font-bold text-slate-900">Sign In</h2>
+      </div>
+      <div class="mb-5 grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1">
+        <button id="operatorTab" onclick="chooseRole('operator')" class="rounded-lg bg-white py-2.5 text-sm font-semibold shadow-sm">Operator Kiosk</button>
+        <button id="hrTab" onclick="chooseRole('hr')" class="rounded-lg py-2.5 text-sm font-semibold text-slate-600">HR / Admin</button>
+      </div>
+      <form onsubmit="login(event)" class="space-y-4">
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600">Username</label>
+          <input id="username" required value="operator" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600">Password</label>
+          <input id="password" type="password" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+        <button class="w-full rounded-xl bg-indigo-600 py-3 text-sm font-semibold text-white">Sign In</button>
+      </form>
+    </section>
+
+    <section id="appView" hidden>
+      <nav class="mb-6 flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2">
+        <button id="navKiosk" onclick="showView('kiosk')" class="rounded-xl px-4 py-2.5 text-sm font-semibold">Kiosk</button>
+        <button id="navHr" onclick="showView('hr')" class="rounded-xl px-4 py-2.5 text-sm font-semibold">HR Dashboard</button>
+        <button id="navEmployees" onclick="showView('employees')" class="rounded-xl px-4 py-2.5 text-sm font-semibold">Employees</button>
+        <button id="navLeaves" onclick="showView('leaves')" class="rounded-xl px-4 py-2.5 text-sm font-semibold">Leaves</button>
+      </nav>
+
+      <section id="kioskView" class="grid gap-6 lg:grid-cols-12">
+        <div class="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-5">
+          <div class="mb-4 flex items-start justify-between">
+            <div><h2 class="text-xl font-bold">Attendance Kiosk</h2><p class="text-xs text-slate-500">Enter an employee code</p></div>
+            <div id="clock" class="rounded-xl bg-indigo-50 px-3 py-1.5 text-sm font-bold text-indigo-600"></div>
+          </div>
+          <form onsubmit="findEmployee(event)" class="mb-5 flex gap-2">
+            <input id="kioskCode" required placeholder="EMP-101" class="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-2.5 text-sm uppercase">
+            <button class="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white">Find</button>
+          </form>
+          <div id="profile" class="rounded-2xl border border-dashed border-slate-300 p-5 text-center text-sm text-slate-400">Search an employee code to continue.</div>
+          <div id="actions" hidden class="mt-4 grid grid-cols-2 gap-3">
+            <button onclick="checkIn()" class="rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white">Check In</button>
+            <button onclick="checkOut()" class="rounded-xl bg-amber-600 py-3 text-sm font-semibold text-white">Check Out</button>
+          </div>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-7">
+          <div class="mb-4 flex justify-between"><h3 class="text-lg font-bold">Today's Activity</h3><span id="presentCount" class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">0 Present</span></div>
+          <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b text-xs uppercase text-slate-500"><th class="py-2.5">Employee</th><th class="px-3 py-2.5">Department</th><th class="px-3 py-2.5">In</th><th class="px-3 py-2.5">Out</th></tr></thead><tbody id="todayRows" class="divide-y"></tbody></table></div>
+        </div>
+      </section>
+
+      <section id="hrView" hidden class="space-y-6">
+        <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <div class="rounded-2xl border border-slate-200 bg-white p-5"><p class="text-xs font-semibold uppercase text-slate-500">Employees</p><p id="kpiEmployees" class="mt-1 text-3xl font-extrabold">0</p></div>
+          <div class="rounded-2xl border border-slate-200 bg-white p-5"><p class="text-xs font-semibold uppercase text-emerald-600">Present Today</p><p id="kpiPresent" class="mt-1 text-3xl font-extrabold text-emerald-700">0</p></div>
+          <div class="rounded-2xl border border-slate-200 bg-white p-5"><p class="text-xs font-semibold uppercase text-amber-600">Late</p><p id="kpiLate" class="mt-1 text-3xl font-extrabold text-amber-700">0</p></div>
+          <div class="rounded-2xl border border-slate-200 bg-white p-5"><p class="text-xs font-semibold uppercase text-rose-600">Absent</p><p id="kpiAbsent" class="mt-1 text-3xl font-extrabold text-rose-700">0</p></div>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-white p-5">
+          <div class="mb-4 grid gap-3 sm:grid-cols-3">
+            <input id="reportDate" type="date" onchange="renderReports()" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
+            <input id="reportSearch" oninput="renderReports()" placeholder="Search employee..." class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
+            <button onclick="exportCSV()" class="rounded-xl bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700">Export CSV</button>
+          </div>
+          <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b bg-slate-50 text-xs uppercase text-slate-500"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Employee</th><th class="px-4 py-3">Department</th><th class="px-4 py-3">Check-In</th><th class="px-4 py-3">Check-Out</th><th class="px-4 py-3">Status</th></tr></thead><tbody id="reportRows" class="divide-y"></tbody></table></div>
+        </div>
+      </section>
+
+      <section id="employeesView" hidden class="grid gap-6 lg:grid-cols-12">
+        <form onsubmit="saveEmployee(event)" class="space-y-3 rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-5">
+          <h2 class="mb-2 text-lg font-bold">Add Employee</h2>
+          <input id="empName" required placeholder="Full name *" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          <input id="empDepartment" required placeholder="Department *" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          <input id="empDesignation" required placeholder="Designation *" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          <input id="empCnic" placeholder="CNIC" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          <select id="empStatus" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"><option>Active</option><option>Inactive</option></select>
+          <button class="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white">Save Employee</button>
+        </form>
+        <div class="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-7">
+          <h2 class="mb-4 text-lg font-bold">Employee Roster</h2>
+          <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b text-xs uppercase text-slate-500"><th class="py-2.5">Code</th><th class="px-3 py-2.5">Employee</th><th class="px-3 py-2.5">Department</th><th class="px-3 py-2.5">Status</th><th class="px-3 py-2.5">Action</th></tr></thead><tbody id="employeeRows" class="divide-y"></tbody></table></div>
+        </div>
+      </section>
+
+      <section id="leavesView" hidden class="grid gap-6 lg:grid-cols-12">
+        <form onsubmit="saveLeave(event)" class="space-y-3 rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-5">
+          <h2 class="text-lg font-bold">Mark Employee Leave</h2>
+          <select id="leaveEmployee" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"></select>
+          <input id="leaveDate" type="date" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          <select id="leaveType" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"><option value="ANNUAL">Annual Leave</option><option value="SHORT">Short Leave</option><option value="HALF">Half Day</option></select>
+          <input id="leaveReason" placeholder="Reason" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          <button class="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white">Save Leave</button>
+        </form>
+        <div class="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-7">
+          <h2 class="mb-4 text-lg font-bold">Leave Records</h2>
+          <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b text-xs uppercase text-slate-500"><th class="py-2.5">Employee</th><th class="px-3 py-2.5">Date</th><th class="px-3 py-2.5">Type</th><th class="px-3 py-2.5">Reason</th><th class="px-3 py-2.5">Action</th></tr></thead><tbody id="leaveRows" class="divide-y"></tbody></table></div>
+        </div>
+      </section>
+    </section>
+  </main>
+  <div id="toast" hidden class="fixed bottom-5 right-5 z-50 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl"></div>
+
+  <script>
+    const K = { employees:'ams_employees', attendance:'ams_attendance', leaves:'ams_leaves', session:'ams_session', auth:'ams_auth' };
+    let state = { employees:[], attendance:[], leaves:[], session:null, selected:null, loginRole:'operator' };
+
+    const today = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+    const time = () => { const d=new Date(); return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; };
+    function load() {
+      state.employees=JSON.parse(localStorage.getItem(K.employees)||'[]');
+      state.attendance=JSON.parse(localStorage.getItem(K.attendance)||'[]');
+      state.leaves=JSON.parse(localStorage.getItem(K.leaves)||'[]');
+      state.session=JSON.parse(localStorage.getItem(K.session)||'null');
+      if(!localStorage.getItem(K.auth)) localStorage.setItem(K.auth, JSON.stringify({operator:'operator',operatorPassword:'1234',hr:'hr',hrPassword:'admin123'}));
+    }
+    function save(){ localStorage.setItem(K.employees,JSON.stringify(state.employees)); localStorage.setItem(K.attendance,JSON.stringify(state.attendance)); localStorage.setItem(K.leaves,JSON.stringify(state.leaves)); localStorage.setItem(K.session,JSON.stringify(state.session)); }
+    function toast(msg,error=false){ const e=document.getElementById('toast'); e.textContent=msg; e.className=`fixed bottom-5 right-5 z-50 rounded-xl px-4 py-3 text-sm font-medium text-white shadow-xl ${error?'bg-rose-600':'bg-slate-900'}`; e.hidden=false; setTimeout(()=>e.hidden=true,3000); }
+    function chooseRole(role){ state.loginRole=role; document.getElementById(role==='operator'?'operatorTab':'hrTab').className='rounded-lg bg-white py-2.5 text-sm font-semibold shadow-sm'; document.getElementById(role==='operator'?'hrTab':'operatorTab').className='rounded-lg py-2.5 text-sm font-semibold text-slate-600'; document.getElementById('username').value=role==='operator'?'operator':'hr'; document.getElementById('password').value=''; }
+    function login(e){
+      e.preventDefault(); const auth=JSON.parse(localStorage.getItem(K.auth)); const u=document.getElementById('username').value.trim(), p=document.getElementById('password').value;
+      if(u===auth.operator&&p===auth.operatorPassword){ state.session={role:'operator'}; }
+      else if(u===auth.hr&&p===auth.hrPassword){ state.session={role:'hr'}; }
+      else return toast('Invalid credentials',true);
+      save(); openApp();
+    }
+    function logout(){ state.session=null; save(); location.reload(); }
+    function openApp(){
+      document.getElementById('loginView').hidden=true; document.getElementById('appView').hidden=false; document.getElementById('logoutBtn').hidden=false;
+      document.getElementById('sessionBadge').textContent=state.session.role==='hr'?'HR / Admin':'Operator Kiosk';
+      document.getElementById('navEmployees').hidden=state.session.role!=='hr'; document.getElementById('navLeaves').hidden=state.session.role!=='hr'; document.getElementById('navHr').hidden=state.session.role!=='hr';
+      showView(state.session.role==='hr'?'hr':'kiosk');
+    }
+    function showView(name){
+      ['kiosk','hr','employees','leaves'].forEach(n=>document.getElementById(n+'View').hidden=n!==name);
+      document.querySelectorAll('nav button').forEach(b=>b.className='rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600');
+      const button=document.getElementById('nav'+name.charAt(0).toUpperCase()+name.slice(1)); if(button) button.className='rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white';
+      if(name==='kiosk')renderToday(); if(name==='hr')renderReports(); if(name==='employees')renderEmployees(); if(name==='leaves'){populateLeaveEmployees();renderLeaves();}
+    }
+    function nextCode(){ let n=100; state.employees.forEach(e=>{const m=String(e.code).match(/(\d+)$/);if(m)n=Math.max(n,+m[1]);});return 'EMP-'+(n+1); }
+    function findEmployee(e){
+      e.preventDefault(); const code=document.getElementById('kioskCode').value.trim().toUpper().toUpperCase(); const emp=state.employees.find(x=>x.code.toUpperCase()===code); const profile=document.getElementById('profile');
+      if(!emp){state.selected=null;document.getElementById('actions').hidden=true;profile.innerHTML='<span class="font-medium text-rose-600">Employee not found.</span>';return;}
+      state.selected=emp.id; profile.className='rounded-2xl border border-slate-200 bg-slate-50 p-4'; profile.innerHTML=`<p class="font-bold text-slate-900">${emp.name}</p><p class="mt-1 text-xs text-slate-500">${emp.code} • ${emp.department} • ${emp.designation}</p><span class="mt-2 inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${emp.status==='Active'?'bg-emerald-100 text-emerald-700':'bg-rose-100 text-rose-700'}">${emp.status}</span>`; document.getElementById('actions').hidden=false;
+    }
+    function checkIn(){ const emp=state.employees.find(e=>e.id===state.selected); if(!emp)return; if(emp.status!=='Active')return toast('Employee is inactive',true); const d=today(); if(state.attendance.some(a=>a.employeeId===emp.id&&a.date===d))return toast('Already checked in today',true); state.attendance.push({id:'ATT-'+Date.now(),employeeId:emp.id,date:d,checkIn:time(),checkOut:''});save();renderToday();toast(`Checked in: ${emp.name}`); }
+    function checkOut(){ const emp=state.employees.find(e=>e.id===state.selected); if(!emp)return; const d=today(),a=state.attendance.find(x=>x.employeeId===emp.id&&x.date===d); if(!a)return toast('No check-in found',true); if(a.checkOut)return toast('Already checked out',true);a.checkOut=time();save();renderToday();toast(`Checked out: ${emp.name}`); }
+    function renderToday(){ const d=today(), rows=state.attendance.filter(a=>a.date===d); document.getElementById('presentCount').textContent=rows.length+' Present'; document.getElementById('todayRows').innerHTML=rows.length?rows.map(a=>{const e=state.employees.find(x=>x.id===a.employeeId);return e?`<tr><td class="py-2.5 font-medium">${e.name} <span class="text-xs text-slate-400">(${e.code})</span></td><td class="px-3 py-2.5">${e.department}</td><td class="px-3 py-2.5 font-mono text-xs">${a.checkIn}</td><td class="px-3 py-2.5 font-mono text-xs">${a.checkOut||'—'}</td></tr>`:''}).join(''):'<tr><td colspan="4" class="py-8 text-center text-slate-400">No check-ins today.</td></tr>'; }
+    function saveEmployee(e){ e.preventDefault(); state.employees.push({id:'EMP-'+Date.now(),code:nextCode(),name:document.getElementById('empName').value.trim(),department:document.getElementById('empDepartment').value.trim(),designation:document.getElementById('empDesignation').value.trim(),cnic:document.getElementById('empCnic').value.trim(),status:document.getElementById('empStatus').value,joiningDate:today()});save();e.target.reset();renderEmployees();toast('Employee added'); }
+    function deleteEmployee(id){state.employees=state.employees.filter(e=>e.id!==id);save();renderEmployees();toast('Employee removed');}
+    function renderEmployees(){ document.getElementById('employeeRows').innerHTML=state.employees.length?state.employees.map(e=>`<tr><td class="py-2.5 font-mono text-xs font-semibold text-indigo-700">${e.code}</td><td class="px-3 py-2.5 font-medium">${e.name}</td><td class="px-3 py-2.5 text-slate-600">${e.department}</td><td class="px-3 py-2.5"><span class="rounded-full px-2 py-0.5 text-xs font-semibold ${e.status==='Active'?'bg-emerald-100 text-emerald-700':'bg-rose-100 text-rose-700'}">${e.status}</span></td><td class="px-3 py-2.5"><button onclick="deleteEmployee('${e.id}')" class="rounded bg-rose-50 px-2 py-1 text-xs font-semibold text-rose-700">Delete</button></td></tr>`).join(''):'<tr><td colspan="5" class="py-8 text-center text-slate-400">No employees found.</td></tr>'; }
+    function populateLeaveEmployees(){ document.getElementById('leaveEmployee').innerHTML=state.employees.map(e=>`<option value="${e.id}">${e.code} — ${e.name}</option>`).join('')||'<option value="">No employees available</option>'; if(!document.getElementById('leaveDate').value)document.getElementById('leaveDate').value=today(); }
+    function saveLeave(e){e.preventDefault();const employeeId=document.getElementById('leaveEmployee').value;if(!employeeId)return toast('Add an employee first',true);state.leaves.push({id:'LV-'+Date.now(),employeeId,date:document.getElementById('leaveDate').value,type:document.getElementById('leaveType').value,reason:document.getElementById('leaveReason').value.trim()});save();document.getElementById('leaveReason').value='';renderLeaves();toast('Leave saved');}
+    function deleteLeave(id){state.leaves=state.leaves.filter(l=>l.id!==id);save();renderLeaves();toast('Leave deleted');}
+    function renderLeaves(){const labels={ANNUAL:'Annual',SHORT:'Short Leave',HALF:'Half Day'};document.getElementById('leaveRows').innerHTML=state.leaves.length?state.leaves.map(l=>{const e=state.employees.find(x=>x.id===l.employeeId);return`<tr><td class="py-2.5 font-medium">${e?e.name:'Unknown'}</td><td class="px-3 py-2.5 font-mono text-xs">${l.date}</td><td class="px-3 py-2.5">${labels[l.type]}</td><td class="px-3 py-2.5 text-slate-600">${l.reason||'—'}</td><td class="px-3 py-2.5"><button onclick="deleteLeave('${l.id}')" class="rounded bg-rose-50 px-2 py-1 text-xs font-semibold text-rose-700">Delete</button></td></tr>`}).join(''):'<tr><td colspan="5" class="py-8 text-center text-slate-400">No leave records.</td></tr>'; }
+    function renderReports(){
+      const d=document.getElementById('reportDate').value||today(),q=(document.getElementById('reportSearch').value||'').toLowerCase(),logs=state.attendance.filter(a=>a.date===d),present=new Set(logs.map(a=>a.employeeId));const active=state.employees.filter(e=>e.status==='Active');
+      document.getElementById('kpiEmployees').textContent=active.length;document.getElementById('kpiPresent').textContent=logs.length;document.getElementById('kpiLate').textContent=logs.filter(a=>a.checkIn>'09:15').length;document.getElementById('kpiAbsent').textContent=active.filter(e=>!present.has(e.id)).length;
+      const filtered=state.employees.filter(e=>!q||[e.code,e.name,e.department].some(v=>String(v||'').toLowerCase().includes(q))),rows=[];
+      logs.forEach(a=>{const e=filtered.find(x=>x.id===a.employeeId);if(e)rows.push({e,a,status:a.checkIn>'09:15'?'Late':'Present',badge:a.checkIn>'09:15'?'bg-amber-100 text-amber-700':'bg-emerald-100 text-emerald-700'});});
+      active.forEach(e=>{if(filtered.includes(e)&&!present.has(e.id))rows.push({e,a:null,status:'Absent',badge:'bg-rose-100 text-rose-700'});});
+      document.getElementById('reportRows').innerHTML=rows.length?rows.map(r=>`<tr><td class="px-4 py-3 font-mono text-xs font-semibold text-indigo-700">${r.e.code}</td><td class="px-4 py-3 font-medium">${r.e.name}</td><td class="px-4 py-3 text-slate-600">${r.e.department}</td><td class="px-4 py-3 font-mono text-xs">${r.a?.checkIn||'—'}</td><td class="px-4 py-3 font-mono text-xs">${r.a?.checkOut||'—'}</td><td class="px-4 py-3"><span class="rounded-full px-2.5 py-0.5 text-xs font-semibold ${r.badge}">${r.status}</span></td></tr>`).join(''):'<tr><td colspan="6" class="py-8 text-center text-slate-400">No records found.</td></tr>';
+    }
+    function exportCSV(){const d=document.getElementById('reportDate').value||today(),headers=['Date','Employee Code','Name','Department','Check-In','Check-Out'],rows=state.attendance.filter(a=>a.date===d).map(a=>{const e=state.employees.find(x=>x.id===a.employeeId);return[d,e?.code||'',e?.name||'',e?.department||'',a.checkIn,a.checkOut||''];}),csv=[headers,...rows].map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n'),blob=new Blob([csv],{type:'text/csv'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`attendance_${d}.csv`;a.click();}
+    setInterval(()=>{const e=document.getElementById('clock');if(e)e.textContent=new Date().toLocaleTimeString();},1000);
+    window.addEventListener('DOMContentLoaded',()=>{load();document.getElementById('reportDate').value=today();if(state.session)openApp();});
+  </script>
+</body>
+</html>
