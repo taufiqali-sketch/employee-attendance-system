@@ -131,7 +131,10 @@
   <div id="toast" hidden class="fixed bottom-5 right-5 z-50 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl"></div>
 
   <script>
-    const CLOUD_CONFIG = { url: '', anonKey: '' };
+    const CLOUD_CONFIG = {
+      url: 'https://vufwhzisiuutlwzwpqat.supabase.co',
+      anonKey: 'sb_publishable_Db0fZMWESi_Sq6urE3V-DA_SFhZIdRi'
+    };
     const K = { employees:'ams_employees', attendance:'ams_attendance', leaves:'ams_leaves' };
     const KINDS = Object.keys(K);
     let state = { employees:[], attendance:[], leaves:[], selected:null };
