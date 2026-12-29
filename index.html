@@ -453,6 +453,7 @@
     let cloud = null;
     let cloudChannel = null;
     let cloudLoading = false;
+    let cloudAttempt = 0;
     let supabaseScriptPromise = null;
     let cloudSnapshot = Object.fromEntries(CLOUD_KINDS.map(kind => [kind, new Map()]));
     let cloudSyncQueue = Promise.resolve();
@@ -621,10 +622,19 @@
 
     async function connectCloud() {
       if (cloudLoading) return;
+      const attempt = ++cloudAttempt;
       cloudLoading = true;
       setCloudStatus('Connecting to shared cloud…');
+      const startupTimeout = window.setTimeout(() => {
+        if (attempt !== cloudAttempt || !cloudLoading) return;
+        cloudAttempt++;
+        cloudLoading = false;
+        cloud = null;
+        setCloudStatus('Shared cloud connection timed out. Check the Supabase project and internet, then retry.', false, true);
+      }, 45000);
       try {
         await ensureSupabaseClient();
+        if (attempt !== cloudAttempt) return;
         cloudChannel?.unsubscribe();
         cloudChannel = null;
         cloud = window.supabase.createClient(CLOUD_CONFIG.url, CLOUD_CONFIG.anonKey, {
@@ -638,6 +648,7 @@
           }
         });
         const { data, error } = await cloud.from('ams_records').select('kind,id,record');
+        if (attempt !== cloudAttempt) return;
         if (error) throw error;
         for (const kind of CLOUD_KINDS) {
           const records = data.filter(row => row.kind === kind);
@@ -653,6 +664,7 @@
         );
         if (missingRecords.length) {
           const { error: saveError } = await cloud.from('ams_records').upsert(missingRecords, { onConflict: 'kind,id' });
+          if (attempt !== cloudAttempt) return;
           if (saveError) throw saveError;
           for (const { kind, id, record } of missingRecords) cloudSnapshot[kind].set(id, record);
         }
@@ -663,6 +675,7 @@
           .channel('ams-live-updates')
           .on('postgres_changes', { event: '*', schema: 'public', table: 'ams_records' }, applyCloudChange)
           .subscribe(status => {
+            if (attempt !== cloudAttempt) return;
             if (status === 'SUBSCRIBED') {
               isSubscribed = true;
               window.clearTimeout(channelTimeout);
@@ -680,10 +693,13 @@
         }
         refreshCloudViews();
       } catch (error) {
+        if (attempt !== cloudAttempt) return;
         cloud = null;
         cloudLoading = false;
         console.error('Shared cloud connection failed:', error);
         setCloudStatus(`Shared cloud unavailable: ${error.message}`, false, true);
+      } finally {
+        window.clearTimeout(startupTimeout);
       }
     }
 
@@ -1540,14 +1556,21 @@
       if (el) el.textContent = new Date().toLocaleTimeString();
     }, 1000);
 
-    window.addEventListener('DOMContentLoaded', async () => {
-      loadState();
-      bindRecordActions();
-      document.getElementById('reportDate').value = getTodayISO();
-      document.getElementById('loginUsername').value = state.auth.operatorUsername;
-      await connectCloud();
-      if (state.session?.role === 'hr') openPortal('hr');
-      else if (state.session?.role === 'operator') openPortal('kiosk');
+    window.addEventListener('DOMContentLoaded', () => {
+      const connection = connectCloud();
+      try {
+        loadState();
+        bindRecordActions();
+        document.getElementById('reportDate').value = getTodayISO();
+        document.getElementById('loginUsername').value = state.auth.operatorUsername;
+      } catch (error) {
+        console.error('Attendance page startup failed:', error);
+        setCloudStatus(`Page startup error: ${error.message}`, false, true);
+      }
+      connection.finally(() => {
+        if (state.session?.role === 'hr') openPortal('hr');
+        else if (state.session?.role === 'operator') openPortal('kiosk');
+      });
     });
   </script>
 </body>
