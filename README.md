@@ -4,10 +4,9 @@
 
 This static site can be published with GitHub Pages:
 
-1. In the repository, open **Settings → Pages**.
-2. Set **Build and deployment → Source** to **GitHub Actions**.
-3. If the first deployment has already failed, open **Actions → Deploy static website → Run workflow**.
-4. The URL will be `https://taufiqali-sketch.github.io/employee-attendance-system/`.
+The deployment workflow attempts to enable GitHub Pages automatically. If that is blocked by repository permissions, open **Settings → Pages**, set **Build and deployment → Source** to **GitHub Actions**, then run **Actions → Deploy static website → Run workflow**.
+
+The URL will be `https://taufiqali-sketch.github.io/employee-attendance-system/`.
 
 ## Shared real-time data setup
 
