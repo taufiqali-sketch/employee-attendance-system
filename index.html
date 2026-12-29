@@ -1,263 +1,1485 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Attendance Management System</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Employee Attendance Management System</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
-    body { font-family: Inter, sans-serif; }
-    [hidden] { display: none !important; }
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff !important; }
+    }
   </style>
 </head>
-<body class="min-h-screen bg-slate-50 text-slate-800">
-  <header class="sticky top-0 z-20 border-b border-slate-200 bg-white/95">
-    <div class="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
-      <div class="flex min-w-0 items-center gap-3">
-        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-lg font-bold text-white">A</div>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden max-w-sm rounded-xl bg-slate-900 text-white px-4 py-3 text-sm font-medium shadow-xl"></div>
+
+  <!-- Top Navigation -->
+  <header class="no-print sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-lg shrink-0">A</div>
         <div class="truncate">
-          <h1 class="truncate text-base font-bold text-slate-900 sm:text-lg">Attendance Management System</h1>
-          <p id="sessionBadge" class="truncate text-xs text-amber-700">Shared cloud not configured</p>
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 truncate">Attendance Management System</h1>
+          <p id="sessionBadge" class="text-xs text-slate-500 truncate">Not signed in</p>
+          <p id="cloudStatus" class="text-xs text-amber-700 truncate">Connecting to shared cloud…</p>
         </div>
       </div>
-      <button id="logoutBtn" hidden onclick="logout()" class="rounded-xl bg-rose-600 px-3.5 py-2 text-sm font-semibold text-white">Logout</button>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btnSwitchToKiosk" type="button" onclick="openPortal('kiosk')" class="hidden px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Operator Kiosk</button>
+        <button id="btnSwitchToHr" type="button" onclick="openPortal('hr')" class="hidden px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition">HR Portal</button>
+        <button id="btnLogout" type="button" onclick="logout()" class="hidden px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-rose-600 text-white hover:bg-rose-700 transition">Logout</button>
+      </div>
     </div>
   </header>
 
-  <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
-    <section id="loginView" class="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-      <div class="mb-6 text-center">
-        <span class="mb-3 inline-flex rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">Role-Based Access</span>
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+    <!-- Login View -->
+    <section id="loginView" class="max-w-md mx-auto bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
+      <div class="text-center mb-6">
+        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 mb-3">Role-Based Access</span>
         <h2 class="text-2xl font-bold text-slate-900">Sign In</h2>
+        <p class="text-sm text-slate-500 mt-1">Select your portal to continue</p>
       </div>
-      <div class="mb-5 grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1">
-        <button id="operatorTab" onclick="chooseRole('operator')" class="rounded-lg bg-white py-2.5 text-sm font-semibold shadow-sm">Operator Kiosk</button>
-        <button id="hrTab" onclick="chooseRole('hr')" class="rounded-lg py-2.5 text-sm font-semibold text-slate-600">HR / Admin</button>
+
+      <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 mb-5">
+        <button id="roleTabOperator" type="button" onclick="selectLoginRole('operator')" class="py-2.5 rounded-lg text-sm font-semibold bg-white text-slate-900 shadow-sm transition">Operator Kiosk</button>
+        <button id="roleTabHr" type="button" onclick="selectLoginRole('hr')" class="py-2.5 rounded-lg text-sm font-semibold text-slate-600 hover:text-slate-900 transition">HR / Admin</button>
       </div>
-      <form onsubmit="login(event)" class="space-y-4">
+
+      <form onsubmit="handleLogin(event)" class="space-y-4">
         <div>
-          <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600">Username</label>
-          <input id="username" required value="operator" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+          <label class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">Username</label>
+          <input id="loginUsername" type="text" required value="operator" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm" />
         </div>
         <div>
-          <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600">Password</label>
-          <input id="password" type="password" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+          <label class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">Password</label>
+          <div class="relative">
+            <input id="loginPassword" type="password" required class="w-full pr-16 px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm" />
+            <button type="button" onclick="togglePasswordVisibility('loginPassword', this)" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-500 hover:text-slate-800 px-1.5 py-1">Show</button>
+          </div>
         </div>
-        <button class="w-full rounded-xl bg-indigo-600 py-3 text-sm font-semibold text-white">Sign In</button>
+        <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-sm transition">Sign In</button>
       </form>
     </section>
 
-    <section id="appView" hidden>
-      <nav class="mb-6 flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2">
-        <button id="navKiosk" onclick="showView('kiosk')" class="rounded-xl px-4 py-2.5 text-sm font-semibold">Kiosk</button>
-        <button id="navHr" onclick="showView('hr')" class="rounded-xl px-4 py-2.5 text-sm font-semibold">HR Dashboard</button>
-        <button id="navEmployees" onclick="showView('employees')" class="rounded-xl px-4 py-2.5 text-sm font-semibold">Employees</button>
-        <button id="navLeaves" onclick="showView('leaves')" class="rounded-xl px-4 py-2.5 text-sm font-semibold">Leaves</button>
-      </nav>
-
-      <section id="kioskView" class="grid gap-6 lg:grid-cols-12">
-        <div class="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-5">
-          <div class="mb-4 flex items-start justify-between">
-            <div><h2 class="text-xl font-bold">Attendance Kiosk</h2><p class="text-xs text-slate-500">Enter an employee code</p></div>
-            <div id="clock" class="rounded-xl bg-indigo-50 px-3 py-1.5 text-sm font-bold text-indigo-600"></div>
+    <!-- Operator Kiosk View -->
+    <section id="kioskView" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-xl font-bold text-slate-900">Attendance Kiosk</h2>
+              <p class="text-xs text-slate-500">Enter Employee ID / Code for real-time Check-in / Check-out</p>
+            </div>
+            <div id="liveClock" class="text-sm font-bold text-indigo-600 bg-indigo-50 px-3 py-1.5 rounded-xl">--:--:--</div>
           </div>
-          <form onsubmit="findEmployee(event)" class="mb-5 flex gap-2">
-            <input id="kioskCode" required placeholder="EMP-101" class="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-2.5 text-sm uppercase">
-            <button class="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white">Find</button>
+
+          <form onsubmit="lookupEmployee(event)" class="flex gap-2 mb-5">
+            <input id="kioskCodeInput" type="text" placeholder="e.g. EMP-101" class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm uppercase" />
+            <button type="submit" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition">Find</button>
           </form>
-          <div id="profile" class="rounded-2xl border border-dashed border-slate-300 p-5 text-center text-sm text-slate-400">Search an employee code to continue.</div>
-          <div id="actions" hidden class="mt-4 grid grid-cols-2 gap-3">
-            <button onclick="checkIn()" class="rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white">Check In</button>
-            <button onclick="checkOut()" class="rounded-xl bg-amber-600 py-3 text-sm font-semibold text-white">Check Out</button>
+
+          <div id="kioskProfileCard" class="rounded-2xl border border-dashed border-slate-300 p-5 text-center text-slate-400 text-sm">
+            Search an employee code to view profile, shift, and photo.
+          </div>
+
+          <div id="kioskActions" class="hidden grid-cols-2 gap-3 mt-4">
+            <button id="btnCheckIn" type="button" onclick="performCheckIn()" class="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm transition">Check In</button>
+            <button id="btnCheckOut" type="button" onclick="performCheckOut()" class="py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold text-sm transition">Check Out</button>
           </div>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-7">
-          <div class="mb-4 flex justify-between"><h3 class="text-lg font-bold">Today's Activity</h3><span id="presentCount" class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">0 Present</span></div>
-          <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b text-xs uppercase text-slate-500"><th class="py-2.5">Employee</th><th class="px-3 py-2.5">Department</th><th class="px-3 py-2.5">In</th><th class="px-3 py-2.5">Out</th></tr></thead><tbody id="todayRows" class="divide-y"></tbody></table></div>
-        </div>
-      </section>
 
-      <section id="hrView" hidden class="space-y-6">
-        <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <div class="rounded-2xl border border-slate-200 bg-white p-5"><p class="text-xs font-semibold uppercase text-slate-500">Employees</p><p id="kpiEmployees" class="mt-1 text-3xl font-extrabold">0</p></div>
-          <div class="rounded-2xl border border-slate-200 bg-white p-5"><p class="text-xs font-semibold uppercase text-emerald-600">Present Today</p><p id="kpiPresent" class="mt-1 text-3xl font-extrabold text-emerald-700">0</p></div>
-          <div class="rounded-2xl border border-slate-200 bg-white p-5"><p class="text-xs font-semibold uppercase text-amber-600">Late</p><p id="kpiLate" class="mt-1 text-3xl font-extrabold text-amber-700">0</p></div>
-          <div class="rounded-2xl border border-slate-200 bg-white p-5"><p class="text-xs font-semibold uppercase text-rose-600">Absent</p><p id="kpiAbsent" class="mt-1 text-3xl font-extrabold text-rose-700">0</p></div>
-        </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-5">
-          <div class="mb-4 grid gap-3 sm:grid-cols-3">
-            <input id="reportDate" type="date" onchange="renderReports()" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
-            <input id="reportSearch" oninput="renderReports()" placeholder="Search employee..." class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
-            <button onclick="exportCSV()" class="rounded-xl bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700">Export CSV</button>
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h3 class="text-lg font-bold text-slate-900">Today's Activity</h3>
+              <p id="kioskDateLabel" class="text-xs text-slate-500"></p>
+            </div>
+            <span id="kioskPresentCount" class="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">0 Present</span>
           </div>
-          <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b bg-slate-50 text-xs uppercase text-slate-500"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Employee</th><th class="px-4 py-3">Department</th><th class="px-4 py-3">Check-In</th><th class="px-4 py-3">Check-Out</th><th class="px-4 py-3">Status</th></tr></thead><tbody id="reportRows" class="divide-y"></tbody></table></div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead>
+                <tr class="border-b border-slate-200 text-xs uppercase text-slate-500">
+                  <th class="py-2.5 pr-3">Employee</th>
+                  <th class="py-2.5 px-3">Department</th>
+                  <th class="py-2.5 px-3">Check-In</th>
+                  <th class="py-2.5 px-3">Check-Out</th>
+                  <th class="py-2.5 pl-3">Status</th>
+                </tr>
+              </thead>
+              <tbody id="kioskLogsBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
         </div>
-      </section>
+      </div>
+    </section>
 
-      <section id="employeesView" hidden class="grid gap-6 lg:grid-cols-12">
-        <form onsubmit="saveEmployee(event)" class="space-y-3 rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-5">
-          <h2 class="mb-2 text-lg font-bold">Add Employee</h2>
-          <input id="empName" required placeholder="Full name *" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
-          <input id="empDepartment" required placeholder="Department *" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
-          <input id="empDesignation" required placeholder="Designation *" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
-          <select id="empStatus" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"><option>Active</option><option>Inactive</option></select>
-          <button class="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white">Save Employee</button>
-        </form>
-        <div class="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-7">
-          <h2 class="mb-4 text-lg font-bold">Employee Roster</h2>
-          <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b text-xs uppercase text-slate-500"><th class="py-2.5">Code</th><th class="px-3 py-2.5">Employee</th><th class="px-3 py-2.5">Department</th><th class="px-3 py-2.5">Status</th><th class="px-3 py-2.5">Action</th></tr></thead><tbody id="employeeRows" class="divide-y"></tbody></table></div>
+    <!-- HR Portal View -->
+    <section id="hrView" class="hidden space-y-6">
+      <!-- HR Navigation Tabs -->
+      <div class="no-print flex flex-wrap items-center justify-between gap-3 bg-white p-2 rounded-2xl border border-slate-200 shadow-sm">
+        <div class="flex flex-wrap gap-1.5">
+          <button id="tabReports" type="button" onclick="switchHrTab('reports')" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-slate-900 text-white transition">Reports & Dashboard</button>
+          <button id="tabEmployees" type="button" onclick="switchHrTab('employees')" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">Employee Master DB</button>
+          <button id="tabLeaves" type="button" onclick="switchHrTab('leaves')" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">Leave Management</button>
+          <button id="tabSettings" type="button" onclick="switchHrTab('settings')" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">Shift Settings</button>
+          <button id="tabSecurity" type="button" onclick="switchHrTab('security')" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">Security</button>
         </div>
-      </section>
+        <div class="flex items-center gap-2 px-2">
+          <button type="button" onclick="exportCSV()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition">Export CSV</button>
+          <button type="button" onclick="window.print()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Print / PDF</button>
+        </div>
+      </div>
 
-      <section id="leavesView" hidden class="grid gap-6 lg:grid-cols-12">
-        <form onsubmit="saveLeave(event)" class="space-y-3 rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-5">
-          <h2 class="text-lg font-bold">Mark Employee Leave</h2>
-          <select id="leaveEmployee" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"></select>
-          <input id="leaveDate" type="date" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
-          <select id="leaveType" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"><option value="ANNUAL">Annual Leave</option><option value="SHORT">Short Leave</option><option value="HALF">Half Day</option></select>
-          <input id="leaveReason" placeholder="Reason" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
-          <button class="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white">Save Leave</button>
-        </form>
-        <div class="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-7">
-          <h2 class="mb-4 text-lg font-bold">Leave Records</h2>
-          <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b text-xs uppercase text-slate-500"><th class="py-2.5">Employee</th><th class="px-3 py-2.5">Date</th><th class="px-3 py-2.5">Type</th><th class="px-3 py-2.5">Reason</th><th class="px-3 py-2.5">Action</th></tr></thead><tbody id="leaveRows" class="divide-y"></tbody></table></div>
+      <!-- HR Tab 1: Reports & Dashboard -->
+      <div id="hrTabReports" class="space-y-6">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <button type="button" onclick="applyKpiFilter('all')" class="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-indigo-400 transition shadow-sm">
+            <p class="text-xs font-semibold uppercase text-slate-500">Total Employees</p>
+            <p id="kpiTotal" class="text-3xl font-extrabold text-slate-900 mt-1">0</p>
+            <p class="text-xs text-slate-400 mt-1">Active roster</p>
+          </button>
+          <button type="button" onclick="applyKpiFilter('present')" class="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-emerald-400 transition shadow-sm">
+            <p class="text-xs font-semibold uppercase text-emerald-600">Present Today</p>
+            <p id="kpiPresent" class="text-3xl font-extrabold text-emerald-700 mt-1">0</p>
+            <p class="text-xs text-slate-400 mt-1">Click to filter present</p>
+          </button>
+          <button type="button" onclick="applyKpiFilter('late')" class="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-amber-400 transition shadow-sm">
+            <p class="text-xs font-semibold uppercase text-amber-600">Late Comers</p>
+            <p id="kpiLate" class="text-3xl font-extrabold text-amber-700 mt-1">0</p>
+            <p class="text-xs text-slate-400 mt-1">Click to view late list</p>
+          </button>
+          <button type="button" onclick="applyKpiFilter('absent')" class="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-rose-400 transition shadow-sm">
+            <p class="text-xs font-semibold uppercase text-rose-600">Absent Today</p>
+            <p id="kpiAbsent" class="text-3xl font-extrabold text-rose-700 mt-1">0</p>
+            <p class="text-xs text-slate-400 mt-1">Click to view absent list</p>
+          </button>
         </div>
-      </section>
+
+        <!-- Filters -->
+        <div class="no-print bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Report Type</label>
+              <select id="reportType" onchange="onReportTypeChange()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                <option value="daily">Daily Attendance</option>
+                <option value="summary">Attendance Summary</option>
+                <option value="late">Late Comers List</option>
+                <option value="absent">Absent List</option>
+                <option value="early">Early Check-out</option>
+                <option value="missing">Missing Check-out</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Reference Date</label>
+              <input id="reportDate" type="date" onchange="renderHrDashboard()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Department</label>
+              <select id="reportDepartment" onchange="renderHrDashboard()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                <option value="">All Departments</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Search</label>
+              <input id="reportSearch" type="text" oninput="renderHrDashboard()" placeholder="Code, name, CNIC" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
+            <div class="flex items-end">
+              <button type="button" onclick="resetReportFilters()" class="w-full px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold transition">Reset Filters</button>
+            </div>
+          </div>
+
+          <div id="summaryDateBar" class="hidden flex-wrap items-end gap-3 pt-3 border-t border-slate-100">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Summary Start</label>
+              <input id="summaryStartDate" type="date" onchange="renderHrDashboard()" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Summary End</label>
+              <input id="summaryEndDate" type="date" onchange="renderHrDashboard()" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
+            <button type="button" onclick="setSummaryCurrentMonth()" class="px-3.5 py-2 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold transition">Current Month</button>
+          </div>
+        </div>
+
+        <!-- Report Table -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+            <h3 id="reportTitle" class="text-base font-bold text-slate-900">Daily Attendance</h3>
+            <span id="reportCount" class="text-xs font-semibold text-slate-500">0 records</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead id="reportThead" class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500"></thead>
+              <tbody id="reportTbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- HR Tab 2: Employee Master DB -->
+      <div id="hrTabEmployees" class="hidden space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Add / Edit Employee Form -->
+          <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 id="empFormTitle" class="text-lg font-bold text-slate-900">Add Employee</h3>
+              <button type="button" onclick="resetEmployeeForm()" class="text-xs font-semibold text-indigo-600 hover:underline">Clear</button>
+            </div>
+            <form onsubmit="saveEmployee(event)" class="space-y-3">
+              <input id="empEditId" type="hidden" />
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Employee Code</label>
+                  <input id="empCode" type="text" readonly class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold text-slate-700" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Status</label>
+                  <select id="empStatus" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Full Name *</label>
+                <input id="empName" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">CNIC</label>
+                  <input id="empCnic" type="text" placeholder="35202-xxxxxxx-x" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Joining Date</label>
+                  <input id="empJoining" type="date" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Department *</label>
+                  <input id="empDepartment" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Designation *</label>
+                  <input id="empDesignation" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Shift</label>
+                <select id="empShift" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Photo (Optional)</label>
+                <div class="flex items-center gap-3">
+                  <img id="empPhotoPreview" src="https://placehold.co/64x64/e2e8f0/475569?text=EMP" alt="Preview" class="w-14 h-14 rounded-xl object-cover border border-slate-200" />
+                  <input id="empPhotoInput" type="file" accept="image/*" onchange="handlePhotoUpload(event)" class="text-xs text-slate-600" />
+                </div>
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition">Save Employee</button>
+            </form>
+          </div>
+
+          <!-- Bulk Upload + Roster -->
+          <div class="lg:col-span-7 space-y-6">
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-lg font-bold text-slate-900">Bulk Employee Upload (CSV / TSV)</h3>
+                  <p class="text-xs text-slate-500">No photo column required. Codes are auto-assigned on import.</p>
+                </div>
+                <button type="button" onclick="downloadSampleCSV()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700">Download Sample CSV</button>
+              </div>
+              <input id="bulkCsvInput" type="file" accept=".csv,.tsv,.txt" onchange="handleBulkUpload(event)" class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:bg-indigo-50 file:text-indigo-700 file:font-semibold" />
+              <div id="bulkUploadStatus" class="text-xs text-slate-500"></div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <h3 class="text-lg font-bold text-slate-900">Employee Roster</h3>
+                <div class="flex items-center gap-2">
+                  <input id="empSearch" type="text" oninput="renderEmployeeMaster()" placeholder="Search code, name, dept..." class="px-3 py-1.5 rounded-xl border border-slate-300 text-sm" />
+                  <button type="button" onclick="exportEmployeesCSV()" class="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold">Export Employees</button>
+                </div>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                  <thead class="border-b border-slate-200 text-xs uppercase text-slate-500">
+                    <tr>
+                      <th class="py-2.5 pr-3">Code</th>
+                      <th class="py-2.5 px-3">Employee</th>
+                      <th class="py-2.5 px-3">Dept / Role</th>
+                      <th class="py-2.5 px-3">Shift</th>
+                      <th class="py-2.5 px-3">Status</th>
+                      <th class="py-2.5 pl-3">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="employeeMasterBody" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- HR Tab 3: Leave Management -->
+      <div id="hrTabLeaves" class="hidden space-y-6">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <p class="text-xs font-semibold uppercase text-indigo-600">Annual Leave Policy</p>
+            <p class="text-2xl font-extrabold text-slate-900 mt-1">12 / Year</p>
+            <p class="text-xs text-slate-500 mt-1">Max 1 per month (1.0 day credit)</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <p class="text-xs font-semibold uppercase text-sky-600">Short Leave Policy</p>
+            <p class="text-2xl font-extrabold text-slate-900 mt-1">3 / Month</p>
+            <p class="text-xs text-slate-500 mt-1">Optional time window</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <p class="text-xs font-semibold uppercase text-amber-600">Half Day Policy</p>
+            <p class="text-2xl font-extrabold text-slate-900 mt-1">1 / Month</p>
+            <p class="text-xs text-slate-500 mt-1">0.5 day credit in summary</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+            <h3 class="text-lg font-bold text-slate-900">Mark Employee Leave</h3>
+            <form onsubmit="saveLeaveRecord(event)" class="space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Employee *</label>
+                <select id="leaveEmployeeId" required onchange="renderEmployeeLeaveBalances()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></select>
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Date *</label>
+                  <input id="leaveDate" type="date" required onchange="renderEmployeeLeaveBalances()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Leave Type *</label>
+                  <select id="leaveType" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                    <option value="ANNUAL">Annual Leave (12/yr, 1/mo)</option>
+                    <option value="SHORT">Short Leave (3/mo)</option>
+                    <option value="HALF">Half Day (1/mo)</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Time Window (for Short / Half Day)</label>
+                <input id="leaveWindow" type="text" placeholder="e.g. 09:00 - 11:00" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Reason</label>
+                <input id="leaveReason" type="text" placeholder="Optional note" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div id="leaveQuotaBox" class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">Select an employee to inspect quotas.</div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition">Save Leave</button>
+            </form>
+          </div>
+
+          <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-lg font-bold text-slate-900">Leave Records</h3>
+              <input id="leaveFilterMonth" type="month" onchange="renderLeavesTable()" class="px-3 py-1.5 rounded-xl border border-slate-300 text-sm" />
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-sm">
+                <thead class="border-b border-slate-200 text-xs uppercase text-slate-500">
+                  <tr>
+                    <th class="py-2.5 pr-3">Employee</th>
+                    <th class="py-2.5 px-3">Date</th>
+                    <th class="py-2.5 px-3">Type</th>
+                    <th class="py-2.5 px-3">Details</th>
+                    <th class="py-2.5 pl-3">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="leavesTableBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- HR Tab 5: Security -->
+      <div id="hrTabSecurity" class="hidden max-w-xl">
+        <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
+          <div>
+            <h3 class="text-lg font-bold text-slate-900">Operator Kiosk Credentials</h3>
+            <p class="text-xs text-slate-500 mt-0.5">Update the username and password used to sign in to the Operator Kiosk.</p>
+          </div>
+          <form onsubmit="saveOperatorCredentials(event)" class="space-y-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Operator Username *</label>
+              <input id="secOperatorUsername" type="text" required autocomplete="off" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">New Operator Password *</label>
+              <div class="relative">
+                <input id="secOperatorPassword" type="password" required minlength="4" autocomplete="new-password" placeholder="Enter new password" class="w-full pr-16 px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm" />
+                <button type="button" onclick="togglePasswordVisibility('secOperatorPassword', this)" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-500 hover:text-slate-800 px-1.5 py-1">Show</button>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Confirm New Password *</label>
+              <div class="relative">
+                <input id="secOperatorPasswordConfirm" type="password" required minlength="4" autocomplete="new-password" placeholder="Re-enter new password" class="w-full pr-16 px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm" />
+                <button type="button" onclick="togglePasswordVisibility('secOperatorPasswordConfirm', this)" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-500 hover:text-slate-800 px-1.5 py-1">Show</button>
+              </div>
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition">Update Operator Credentials</button>
+          </form>
+        </div>
+      </div>
     </section>
   </main>
-  <div id="toast" hidden class="fixed bottom-5 right-5 z-50 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl"></div>
 
   <script>
     const CLOUD_CONFIG = {
       url: 'https://vufwhzisiuutlwzwpqat.supabase.co',
       anonKey: 'sb_publishable_Db0fZMWESi_Sq6urE3V-DA_SFhZIdRi'
     };
-    const K = { employees:'ams_employees', attendance:'ams_attendance', leaves:'ams_leaves' };
-    const KINDS = Object.keys(K);
-    let state = { employees:[], attendance:[], leaves:[], selected:null };
+    const CLOUD_KINDS = ['employees', 'attendance', 'leaves', 'shifts'];
     let cloud = null;
     let cloudChannel = null;
     let cloudLoading = false;
+    let cloudSnapshot = Object.fromEntries(CLOUD_KINDS.map(kind => [kind, new Map()]));
+    let cloudSyncQueue = Promise.resolve();
 
-    const today = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
-    const time = () => { const d=new Date(); return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; };
-    const escapeHtml = value => String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-    function load(){ for(const kind of KINDS) state[kind]=JSON.parse(localStorage.getItem(K[kind])||'[]'); }
-    function save(){ for(const kind of KINDS) localStorage.setItem(K[kind],JSON.stringify(state[kind])); }
-    function toast(msg,error=false){ const e=document.getElementById('toast'); e.textContent=msg; e.className=`fixed bottom-5 right-5 z-50 rounded-xl px-4 py-3 text-sm font-medium text-white shadow-xl ${error?'bg-rose-600':'bg-slate-900'}`; e.hidden=false; clearTimeout(window.toastTimer); window.toastTimer=setTimeout(()=>e.hidden=true,4000); }
-    function setCloudStatus(message,connected=false){const badge=document.getElementById('sessionBadge');badge.textContent=message;badge.className=`truncate text-xs ${connected?'text-emerald-700':'text-amber-700'}`;}
-    async function reloadCloudData(){
-      const {data,error}=await cloud.from('ams_records').select('kind,id,record');
-      if(error)throw error;
-      for(const kind of KINDS)state[kind]=data.filter(row=>row.kind===kind).map(row=>row.record);
-      save();refreshViews();
+    const STORAGE_KEYS = {
+      employees: 'ams_employees_v1',
+      attendance: 'ams_attendance_v1',
+      leaves: 'ams_leaves_v1',
+      shifts: 'ams_shifts_v1',
+      session: 'ams_session_v1',
+      auth: 'ams_auth_v1'
+    };
+
+    const DEFAULT_SHIFTS = [
+      { id: 'SHIFT-GEN', name: 'General Shift', start: '09:00', grace: '09:15', end: '17:00', offDays: [0], isDefault: true }
+    ];
+
+    const DEFAULT_AUTH = {
+      operatorUsername: 'operator',
+      operatorPasswordHash: null,
+      hrUsername: 'hr',
+      hrPasswordHash: null
+    };
+
+    let state = {
+      employees: [],
+      attendance: [],
+      leaves: [],
+      shifts: [],
+      session: null,
+      auth: { ...DEFAULT_AUTH },
+      selectedEmployeeId: null,
+      pendingPhoto: ''
+    };
+
+    function getTodayISO() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
-    async function persistRecord(kind,record){
-      save();
-      if(!cloud){toast('Saved on this device only. Shared cloud is not configured.',true);return;}
-      try{
-        const {error}=await cloud.from('ams_records').upsert({kind,id:String(record.id),record},{onConflict:'kind,id'});
-        if(error)throw error;
-      }catch(error){
-        console.error('Shared data save failed:',error);
-        try{await reloadCloudData();}catch(reloadError){console.error('Could not reload shared data:',reloadError);}
-        toast(`Cloud save failed: ${error.message}`,true);
-      }
+
+    function nowTimeStr() {
+      const d = new Date();
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
     }
-    async function deleteRecord(kind,id){
-      save();
-      if(!cloud){toast('Deleted on this device only. Shared cloud is not configured.',true);return;}
-      try{
-        const {error}=await cloud.from('ams_records').delete().eq('kind',kind).eq('id',String(id));
-        if(error)throw error;
-      }catch(error){
-        console.error('Shared data delete failed:',error);
-        try{await reloadCloudData();}catch(reloadError){console.error('Could not reload shared data:',reloadError);}
-        toast(`Cloud delete failed: ${error.message}`,true);
-      }
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, char => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[char]);
     }
-    function refreshViews(){renderToday();renderReports();renderEmployees();populateLeaveEmployees();renderLeaves();}
-    function applyRemoteChange(payload){
-      const row=payload.eventType==='DELETE'?payload.old:payload.new;
-      if(!row||!KINDS.includes(row.kind))return;
-      const list=state[row.kind],index=list.findIndex(item=>String(item.id)===String(row.id));
-      if(payload.eventType==='DELETE'){if(index>=0)list.splice(index,1);}
-      else if(index>=0)list[index]=row.record;
-      else list.push(row.record);
-      save();refreshViews();
+
+    function safePhotoSource(photo, code) {
+      if (typeof photo === 'string' && /^data:image\/(?:png|jpeg|gif|webp);base64,/i.test(photo)) return photo;
+      return `https://placehold.co/96x96/e0e7ff/3730a3?text=${encodeURIComponent(code || 'EMP')}`;
     }
-    async function connectCloud(){
-      if(!CLOUD_CONFIG.url||!CLOUD_CONFIG.anonKey){
-        setCloudStatus('Shared cloud not configured — local data only');
-        return;
-      }
-      if(!window.supabase?.createClient){setCloudStatus('Cloud client failed to load');return;}
-      cloud=window.supabase.createClient(CLOUD_CONFIG.url,CLOUD_CONFIG.anonKey);
-      cloudLoading=true;
-      setCloudStatus('Connecting to shared cloud…');
-      try{
-        const {data,error}=await cloud.from('ams_records').select('kind,id,record');
-        if(error)throw error;
-        if(data.length){
-          for(const kind of KINDS)state[kind]=data.filter(row=>row.kind===kind).map(row=>row.record);
-          save();
-        }else{
-          const initial=KINDS.flatMap(kind=>state[kind].map(record=>({kind,id:String(record.id),record})));
-          if(initial.length){
-            const result=await cloud.from('ams_records').upsert(initial,{onConflict:'kind,id'});
-            if(result.error)throw result.error;
+
+    function showToast(msg, isError = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = `fixed bottom-5 right-5 z-50 max-w-sm rounded-xl px-4 py-3 text-sm font-medium shadow-xl ${isError ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white'}`;
+      el.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    function setCloudStatus(message, connected = false) {
+      const el = document.getElementById('cloudStatus');
+      el.textContent = message;
+      el.className = `text-xs truncate ${connected ? 'text-emerald-700' : 'text-amber-700'}`;
+    }
+
+    function queueCloudSync() {
+      if (!cloud || cloudLoading) return;
+      cloudSyncQueue = cloudSyncQueue.then(async () => {
+        for (const kind of CLOUD_KINDS) {
+          const current = new Map(state[kind].map(record => [String(record.id), record]));
+          const previous = cloudSnapshot[kind];
+          for (const id of previous.keys()) {
+            if (current.has(id)) continue;
+            const { error } = await cloud.from('ams_records').delete().eq('kind', kind).eq('id', id);
+            if (error) throw error;
+            previous.delete(id);
+          }
+          const changed = [];
+          for (const [id, record] of current) {
+            if (JSON.stringify(previous.get(id)) !== JSON.stringify(record)) {
+              changed.push({ kind, id, record });
+            }
+          }
+          if (changed.length) {
+            const { error } = await cloud.from('ams_records').upsert(changed, { onConflict: 'kind,id' });
+            if (error) throw error;
+            for (const { id, record } of changed) previous.set(id, record);
           }
         }
-        cloudLoading=false;
-        cloudChannel=cloud.channel('ams-live-updates').on('postgres_changes',{event:'*',schema:'public',table:'ams_records'},applyRemoteChange).subscribe(status=>{
-          if(status==='SUBSCRIBED')setCloudStatus('Shared cloud connected — live updates on',true);
-          else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')setCloudStatus('Cloud live updates disconnected');
-        });
-        refreshViews();
-      }catch(error){
-        cloudLoading=false;
-        cloud=null;
-        console.error('Shared cloud connection failed:',error);
-        setCloudStatus(`Cloud connection failed: ${error.message}`);
+      }).catch(error => {
+        console.error('Shared cloud sync failed:', error);
+        setCloudStatus(`Cloud sync error: ${error.message}`);
+        showToast(`Cloud sync failed: ${error.message}`, true);
+      });
+    }
+
+    function refreshCloudViews() {
+      renderKioskLogs();
+      renderHrDashboard();
+      populateShiftSelects();
+      populateDepartmentFilter();
+      renderEmployeeMaster();
+      populateLeaveEmployeeSelect();
+      renderEmployeeLeaveBalances();
+      renderLeavesTable();
+      renderShiftsTable();
+    }
+
+    function applyCloudChange(payload) {
+      const row = payload.eventType === 'DELETE' ? payload.old : payload.new;
+      if (!row || !CLOUD_KINDS.includes(row.kind)) return;
+      const id = String(row.id);
+      const records = state[row.kind];
+      const index = records.findIndex(record => String(record.id) === id);
+      if (payload.eventType === 'DELETE') {
+        cloudSnapshot[row.kind].delete(id);
+        if (index >= 0) records.splice(index, 1);
+      } else {
+        cloudSnapshot[row.kind].set(id, row.record);
+        if (index >= 0) records[index] = row.record;
+        else records.push(row.record);
+      }
+      saveState();
+      refreshCloudViews();
+    }
+
+    async function connectCloud() {
+      if (!window.supabase?.createClient) {
+        setCloudStatus('Shared cloud client did not load');
+        return;
+      }
+      cloud = window.supabase.createClient(CLOUD_CONFIG.url, CLOUD_CONFIG.anonKey);
+      cloudLoading = true;
+      setCloudStatus('Connecting to shared cloud…');
+      try {
+        const { data, error } = await cloud.from('ams_records').select('kind,id,record');
+        if (error) throw error;
+        for (const kind of CLOUD_KINDS) {
+          const records = data.filter(row => row.kind === kind);
+          if (kind === 'shifts' && !records.length) continue;
+          state[kind] = records.map(row => row.record);
+          cloudSnapshot[kind] = new Map(records.map(row => [String(row.id), row.record]));
+        }
+        saveState();
+        const missingRecords = CLOUD_KINDS.flatMap(kind =>
+          cloudSnapshot[kind].size
+            ? []
+            : state[kind].map(record => ({ kind, id: String(record.id), record }))
+        );
+        if (missingRecords.length) {
+          const { error: saveError } = await cloud.from('ams_records').upsert(missingRecords, { onConflict: 'kind,id' });
+          if (saveError) throw saveError;
+          for (const { kind, id, record } of missingRecords) cloudSnapshot[kind].set(id, record);
+        }
+        cloudLoading = false;
+        cloudChannel = cloud
+          .channel('ams-live-updates')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'ams_records' }, applyCloudChange)
+          .subscribe(status => {
+            if (status === 'SUBSCRIBED') setCloudStatus('Shared cloud connected — live updates on', true);
+            else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+              setCloudStatus('Shared data loaded; live updates disconnected');
+            }
+          });
+        refreshCloudViews();
+      } catch (error) {
+        cloud = null;
+        cloudLoading = false;
+        console.error('Shared cloud connection failed:', error);
+        setCloudStatus(`Shared cloud unavailable: ${error.message}`);
       }
     }
-    function openApp(){document.getElementById('loginView').hidden=true;document.getElementById('appView').hidden=false;document.getElementById('logoutBtn').hidden=true;showView('kiosk');}
-    function showView(name){
-      ['kiosk','hr','employees','leaves'].forEach(n=>document.getElementById(n+'View').hidden=n!==name);
-      document.querySelectorAll('nav button').forEach(b=>b.className='rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600');
-      const button=document.getElementById('nav'+name.charAt(0).toUpperCase()+name.slice(1));if(button)button.className='rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white';
-      if(name==='kiosk')renderToday();if(name==='hr')renderReports();if(name==='employees')renderEmployees();if(name==='leaves'){populateLeaveEmployees();renderLeaves();}
+
+    function hashSecret(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return (h >>> 0).toString(16).padStart(8, '0');
     }
-    function nextCode(){let n=100;state.employees.forEach(e=>{const m=String(e.code).match(/(\d+)$/);if(m)n=Math.max(n,+m[1]);});return'EMP-'+(n+1);}
-    function findEmployee(e){
-      e.preventDefault();const code=document.getElementById('kioskCode').value.trim().toUpperCase(),emp=state.employees.find(x=>String(x.code||'').toUpperCase()===code),profile=document.getElementById('profile');
-      if(!emp){state.selected=null;document.getElementById('actions').hidden=true;profile.innerHTML='<span class="font-medium text-rose-600">Employee not found.</span>';return;}
-      state.selected=emp.id;profile.className='rounded-2xl border border-slate-200 bg-slate-50 p-4';profile.innerHTML=`<p class="font-bold text-slate-900">${escapeHtml(emp.name)}</p><p class="mt-1 text-xs text-slate-500">${escapeHtml(emp.code)} • ${escapeHtml(emp.department)} • ${escapeHtml(emp.designation)}</p><span class="mt-2 inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${emp.status==='Active'?'bg-emerald-100 text-emerald-700':'bg-rose-100 text-rose-700'}">${escapeHtml(emp.status)}</span>`;document.getElementById('actions').hidden=false;
+
+    function togglePasswordVisibility(inputId, btn) {
+      const input = document.getElementById(inputId);
+      if (!input) return;
+      const isHidden = input.type === 'password';
+      input.type = isHidden ? 'text' : 'password';
+      if (btn) btn.textContent = isHidden ? 'Hide' : 'Show';
     }
-    function checkIn(){if(cloudLoading)return toast('Wait for shared data to finish loading.',true);const emp=state.employees.find(e=>e.id===state.selected);if(!emp)return;if(emp.status!=='Active')return toast('Employee is inactive',true);const d=today();if(state.attendance.some(a=>a.employeeId===emp.id&&a.date===d))return toast('Already checked in today',true);const record={id:'ATT-'+Date.now(),employeeId:emp.id,date:d,checkIn:time(),checkOut:''};state.attendance.push(record);persistRecord('attendance',record);renderToday();toast(`Checked in: ${emp.name}`);}
-    function checkOut(){if(cloudLoading)return toast('Wait for shared data to finish loading.',true);const emp=state.employees.find(e=>e.id===state.selected);if(!emp)return;const d=today(),record=state.attendance.find(x=>x.employeeId===emp.id&&x.date===d);if(!record)return toast('No check-in found',true);if(record.checkOut)return toast('Already checked out',true);record.checkOut=time();persistRecord('attendance',record);renderToday();toast(`Checked out: ${emp.name}`);}
-    function renderToday(){const d=today(),rows=state.attendance.filter(a=>a.date===d);document.getElementById('presentCount').textContent=rows.length+' Present';document.getElementById('todayRows').innerHTML=rows.length?rows.map(a=>{const e=state.employees.find(x=>x.id===a.employeeId);return e?`<tr><td class="py-2.5 font-medium">${escapeHtml(e.name)} <span class="text-xs text-slate-400">(${escapeHtml(e.code)})</span></td><td class="px-3 py-2.5">${escapeHtml(e.department)}</td><td class="px-3 py-2.5 font-mono text-xs">${escapeHtml(a.checkIn)}</td><td class="px-3 py-2.5 font-mono text-xs">${escapeHtml(a.checkOut||'—')}</td></tr>`:''}).join(''):'<tr><td colspan="4" class="py-8 text-center text-slate-400">No check-ins today.</td></tr>';}
-    function saveEmployee(e){e.preventDefault();if(cloudLoading)return toast('Wait for shared data to finish loading.',true);const record={id:'EMP-'+Date.now(),code:nextCode(),name:document.getElementById('empName').value.trim(),department:document.getElementById('empDepartment').value.trim(),designation:document.getElementById('empDesignation').value.trim(),status:document.getElementById('empStatus').value,joiningDate:today()};state.employees.push(record);persistRecord('employees',record);e.target.reset();renderEmployees();toast('Employee added');}
-    function deleteEmployee(id){if(cloudLoading)return toast('Wait for shared data to finish loading.',true);state.employees=state.employees.filter(e=>e.id!==id);deleteRecord('employees',id);renderEmployees();toast('Employee removed');}
-    function renderEmployees(){document.getElementById('employeeRows').innerHTML=state.employees.length?state.employees.map(e=>`<tr><td class="py-2.5 font-mono text-xs font-semibold text-indigo-700">${escapeHtml(e.code)}</td><td class="px-3 py-2.5 font-medium">${escapeHtml(e.name)}</td><td class="px-3 py-2.5 text-slate-600">${escapeHtml(e.department)}</td><td class="px-3 py-2.5"><span class="rounded-full px-2 py-0.5 text-xs font-semibold ${e.status==='Active'?'bg-emerald-100 text-emerald-700':'bg-rose-100 text-rose-700'}">${escapeHtml(e.status)}</span></td><td class="px-3 py-2.5"><button onclick="deleteEmployee(this.dataset.id)" data-id="${escapeHtml(e.id)}" class="rounded bg-rose-50 px-2 py-1 text-xs font-semibold text-rose-700">Delete</button></td></tr>`).join(''):'<tr><td colspan="5" class="py-8 text-center text-slate-400">No employees found.</td></tr>';}
-    function populateLeaveEmployees(){document.getElementById('leaveEmployee').innerHTML=state.employees.map(e=>`<option value="${escapeHtml(e.id)}">${escapeHtml(e.code)} — ${escapeHtml(e.name)}</option>`).join('')||'<option value="">No employees available</option>';if(!document.getElementById('leaveDate').value)document.getElementById('leaveDate').value=today();}
-    function saveLeave(e){e.preventDefault();if(cloudLoading)return toast('Wait for shared data to finish loading.',true);const employeeId=document.getElementById('leaveEmployee').value;if(!employeeId)return toast('Add an employee first',true);const record={id:'LV-'+Date.now(),employeeId,date:document.getElementById('leaveDate').value,type:document.getElementById('leaveType').value,reason:document.getElementById('leaveReason').value.trim()};state.leaves.push(record);persistRecord('leaves',record);document.getElementById('leaveReason').value='';renderLeaves();toast('Leave saved');}
-    function deleteLeave(id){if(cloudLoading)return toast('Wait for shared data to finish loading.',true);state.leaves=state.leaves.filter(l=>l.id!==id);deleteRecord('leaves',id);renderLeaves();toast('Leave deleted');}
-    function renderLeaves(){const labels={ANNUAL:'Annual',SHORT:'Short Leave',HALF:'Half Day'};document.getElementById('leaveRows').innerHTML=state.leaves.length?state.leaves.map(l=>{const e=state.employees.find(x=>x.id===l.employeeId);return`<tr><td class="py-2.5 font-medium">${e?escapeHtml(e.name):'Unknown'}</td><td class="px-3 py-2.5 font-mono text-xs">${escapeHtml(l.date)}</td><td class="px-3 py-2.5">${escapeHtml(labels[l.type]||l.type)}</td><td class="px-3 py-2.5 text-slate-600">${escapeHtml(l.reason||'—')}</td><td class="px-3 py-2.5"><button onclick="deleteLeave(this.dataset.id)" data-id="${escapeHtml(l.id)}" class="rounded bg-rose-50 px-2 py-1 text-xs font-semibold text-rose-700">Delete</button></td></tr>`}).join(''):'<tr><td colspan="5" class="py-8 text-center text-slate-400">No leave records.</td></tr>';}
-    function renderReports(){
-      const d=document.getElementById('reportDate').value||today(),q=(document.getElementById('reportSearch').value||'').toLowerCase(),logs=state.attendance.filter(a=>a.date===d),present=new Set(logs.map(a=>a.employeeId)),active=state.employees.filter(e=>e.status==='Active');
-      document.getElementById('kpiEmployees').textContent=active.length;document.getElementById('kpiPresent').textContent=logs.length;document.getElementById('kpiLate').textContent=logs.filter(a=>a.checkIn>'09:15').length;document.getElementById('kpiAbsent').textContent=active.filter(e=>!present.has(e.id)).length;
-      const filtered=state.employees.filter(e=>!q||[e.code,e.name,e.department].some(v=>String(v||'').toLowerCase().includes(q))),rows=[];
-      logs.forEach(a=>{const e=filtered.find(x=>x.id===a.employeeId);if(e)rows.push({e,a,status:a.checkIn>'09:15'?'Late':'Present',badge:a.checkIn>'09:15'?'bg-amber-100 text-amber-700':'bg-emerald-100 text-emerald-700'});});
-      active.forEach(e=>{if(filtered.includes(e)&&!present.has(e.id))rows.push({e,a:null,status:'Absent',badge:'bg-rose-100 text-rose-700'});});
-      document.getElementById('reportRows').innerHTML=rows.length?rows.map(r=>`<tr><td class="px-4 py-3 font-mono text-xs font-semibold text-indigo-700">${escapeHtml(r.e.code)}</td><td class="px-4 py-3 font-medium">${escapeHtml(r.e.name)}</td><td class="px-4 py-3 text-slate-600">${escapeHtml(r.e.department)}</td><td class="px-4 py-3 font-mono text-xs">${escapeHtml(r.a?.checkIn||'—')}</td><td class="px-4 py-3 font-mono text-xs">${escapeHtml(r.a?.checkOut||'—')}</td><td class="px-4 py-3"><span class="rounded-full px-2.5 py-0.5 text-xs font-semibold ${r.badge}">${escapeHtml(r.status)}</span></td></tr>`).join(''):'<tr><td colspan="6" class="py-8 text-center text-slate-400">No records found.</td></tr>';
+
+    function bindRecordActions() {
+      document.getElementById('employeeMasterBody').addEventListener('click', event => {
+        const button = event.target.closest('button[data-action]');
+        if (!button) return;
+        if (button.dataset.action === 'edit') editEmployee(button.dataset.id);
+        if (button.dataset.action === 'delete') deleteEmployee(button.dataset.id);
+      });
+      document.getElementById('leavesTableBody').addEventListener('click', event => {
+        const button = event.target.closest('button[data-action="delete"]');
+        if (button) deleteLeaveRecord(button.dataset.id);
+      });
+      document.getElementById('shiftsTableBody').addEventListener('click', event => {
+        const button = event.target.closest('button[data-action]');
+        if (!button) return;
+        if (button.dataset.action === 'edit') editShift(button.dataset.id);
+        if (button.dataset.action === 'delete') deleteShift(button.dataset.id);
+      });
     }
-    function exportCSV(){const d=document.getElementById('reportDate').value||today(),headers=['Date','Employee Code','Name','Department','Check-In','Check-Out'],rows=state.attendance.filter(a=>a.date===d).map(a=>{const e=state.employees.find(x=>x.id===a.employeeId);return[d,e?.code||'',e?.name||'',e?.department||'',a.checkIn,a.checkOut||''];}),csv=[headers,...rows].map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n'),blob=new Blob([csv],{type:'text/csv'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`attendance_${d}.csv`;a.click();}
-    setInterval(()=>{const e=document.getElementById('clock');if(e)e.textContent=new Date().toLocaleTimeString();},1000);
-    window.addEventListener('DOMContentLoaded',()=>{load();document.getElementById('reportDate').value=today();openApp();connectCloud();});
+
+    function loadState() {
+      try {
+        state.employees = JSON.parse(localStorage.getItem(STORAGE_KEYS.employees) || '[]');
+        state.attendance = JSON.parse(localStorage.getItem(STORAGE_KEYS.attendance) || '[]');
+        state.leaves = JSON.parse(localStorage.getItem(STORAGE_KEYS.leaves) || '[]');
+        const shifts = JSON.parse(localStorage.getItem(STORAGE_KEYS.shifts) || 'null');
+        state.shifts = Array.isArray(shifts) && shifts.length ? shifts : [...DEFAULT_SHIFTS];
+        state.session = JSON.parse(localStorage.getItem(STORAGE_KEYS.session) || 'null');
+        const savedAuth = JSON.parse(localStorage.getItem(STORAGE_KEYS.auth) || 'null');
+        state.auth = {
+          operatorUsername: savedAuth?.operatorUsername || DEFAULT_AUTH.operatorUsername,
+          operatorPasswordHash: savedAuth?.operatorPasswordHash || hashSecret('1234'),
+          hrUsername: savedAuth?.hrUsername || DEFAULT_AUTH.hrUsername,
+          hrPasswordHash: savedAuth?.hrPasswordHash || hashSecret('admin123')
+        };
+      } catch (e) {
+        state.employees = [];
+        state.attendance = [];
+        state.leaves = [];
+        state.shifts = [...DEFAULT_SHIFTS];
+        state.session = null;
+        state.auth = {
+          ...DEFAULT_AUTH,
+          operatorPasswordHash: hashSecret('1234'),
+          hrPasswordHash: hashSecret('admin123')
+        };
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEYS.employees, JSON.stringify(state.employees));
+      localStorage.setItem(STORAGE_KEYS.attendance, JSON.stringify(state.attendance));
+      localStorage.setItem(STORAGE_KEYS.leaves, JSON.stringify(state.leaves));
+      localStorage.setItem(STORAGE_KEYS.shifts, JSON.stringify(state.shifts));
+      localStorage.setItem(STORAGE_KEYS.session, JSON.stringify(state.session));
+      localStorage.setItem(STORAGE_KEYS.auth, JSON.stringify(state.auth));
+      queueCloudSync();
+    }
+
+    function selectLoginRole(role) {
+      const opBtn = document.getElementById('roleTabOperator');
+      const hrBtn = document.getElementById('roleTabHr');
+      const userEl = document.getElementById('loginUsername');
+      const passEl = document.getElementById('loginPassword');
+      passEl.value = '';
+      passEl.type = 'password';
+      if (role === 'operator') {
+        opBtn.className = 'py-2.5 rounded-lg text-sm font-semibold bg-white text-slate-900 shadow-sm transition';
+        hrBtn.className = 'py-2.5 rounded-lg text-sm font-semibold text-slate-600 hover:text-slate-900 transition';
+        userEl.value = state.auth.operatorUsername;
+      } else {
+        hrBtn.className = 'py-2.5 rounded-lg text-sm font-semibold bg-white text-slate-900 shadow-sm transition';
+        opBtn.className = 'py-2.5 rounded-lg text-sm font-semibold text-slate-600 hover:text-slate-900 transition';
+        userEl.value = state.auth.hrUsername;
+      }
+    }
+
+    function handleLogin(e) {
+      e.preventDefault();
+      const u = document.getElementById('loginUsername').value.trim();
+      const p = document.getElementById('loginPassword').value;
+      const pHash = hashSecret(p);
+      if (u === state.auth.operatorUsername && pHash === state.auth.operatorPasswordHash) {
+        state.session = { role: 'operator', user: u };
+        document.getElementById('loginPassword').value = '';
+        saveState();
+        openPortal('kiosk');
+        showToast('Signed in to Operator Kiosk');
+      } else if (u === state.auth.hrUsername && pHash === state.auth.hrPasswordHash) {
+        state.session = { role: 'hr', user: u };
+        document.getElementById('loginPassword').value = '';
+        saveState();
+        openPortal('hr');
+        showToast('Signed in to HR Portal');
+      } else {
+        showToast('Invalid credentials', true);
+      }
+    }
+
+    function logout() {
+      state.session = null;
+      saveState();
+      document.getElementById('loginView').classList.remove('hidden');
+      document.getElementById('kioskView').classList.add('hidden');
+      document.getElementById('hrView').classList.add('hidden');
+      document.getElementById('btnLogout').classList.add('hidden');
+      document.getElementById('btnSwitchToKiosk').classList.add('hidden');
+      document.getElementById('btnSwitchToHr').classList.add('hidden');
+      document.getElementById('sessionBadge').textContent = 'Not signed in';
+    }
+
+    function openPortal(portal) {
+      if (!state.session) return;
+      document.getElementById('loginView').classList.add('hidden');
+      document.getElementById('btnLogout').classList.remove('hidden');
+      const isHr = state.session.role === 'hr';
+      document.getElementById('btnSwitchToKiosk').classList.toggle('hidden', !isHr || portal === 'kiosk');
+      document.getElementById('btnSwitchToHr').classList.toggle('hidden', !isHr || portal === 'hr');
+      document.getElementById('sessionBadge').textContent = `${isHr ? 'HR / Admin' : 'Operator'} • ${state.session.user}`;
+
+      if (portal === 'kiosk') {
+        document.getElementById('kioskView').classList.remove('hidden');
+        document.getElementById('hrView').classList.add('hidden');
+        renderKioskLogs();
+      } else {
+        if (!isHr) return openPortal('kiosk');
+        document.getElementById('hrView').classList.remove('hidden');
+        document.getElementById('kioskView').classList.add('hidden');
+        switchHrTab('reports');
+      }
+    }
+
+    function getShiftById(id) {
+      return state.shifts.find(s => s.id === id) || state.shifts.find(s => s.isDefault) || state.shifts[0];
+    }
+
+    function nextEmployeeCode() {
+      let maxNum = 100;
+      state.employees.forEach(e => {
+        const m = String(e.code || '').match(/(\d+)$/);
+        if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+      });
+      return `EMP-${maxNum + 1}`;
+    }
+
+    // Kiosk
+    function lookupEmployee(e) {
+      if (e) e.preventDefault();
+      const code = document.getElementById('kioskCodeInput').value.trim().toUpperCase();
+      const emp = state.employees.find(x => x.code.toUpperCase() === code);
+      const card = document.getElementById('kioskProfileCard');
+      const actions = document.getElementById('kioskActions');
+      if (!emp) {
+        state.selectedEmployeeId = null;
+        actions.classList.add('hidden');
+        card.innerHTML = '<span class="text-rose-600 font-medium">Employee not found.</span>';
+        return;
+      }
+      state.selectedEmployeeId = emp.id;
+      const shift = getShiftById(emp.shiftId);
+      const photo = safePhotoSource(emp.photo, emp.code);
+      card.className = 'rounded-2xl border border-slate-200 bg-slate-50 p-4 flex items-center gap-4 text-left';
+      card.innerHTML = `
+        <img src="${escapeHtml(photo)}" alt="${escapeHtml(emp.name)}" class="w-20 h-20 rounded-xl object-cover border border-slate-200 shrink-0" />
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="font-bold text-slate-900 text-base">${escapeHtml(emp.name)}</span>
+            <span class="text-xs font-semibold px-2 py-0.5 rounded-full ${emp.status === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${escapeHtml(emp.status)}</span>
+          </div>
+          <p class="text-xs text-slate-600 mt-0.5">${escapeHtml(emp.code)} • ${escapeHtml(emp.department)}</p>
+          <p class="text-xs text-slate-500">${escapeHtml(emp.designation)}</p>
+          <p class="text-xs text-indigo-600 font-medium mt-1">Shift: ${shift ? `${escapeHtml(shift.name)} (${escapeHtml(shift.start)} - ${escapeHtml(shift.end)})` : 'Default'}</p>
+        </div>
+      `;
+      actions.classList.remove('hidden');
+      actions.classList.add('grid');
+    }
+
+    function performCheckIn() {
+      const emp = state.employees.find(x => x.id === state.selectedEmployeeId);
+      if (!emp) return;
+      if (emp.status !== 'Active') return showToast('Employee is Inactive', true);
+      const today = getTodayISO();
+      const existing = state.attendance.find(a => a.employeeId === emp.id && a.date === today);
+      if (existing) return showToast('Already checked in today', true);
+      state.attendance.push({
+        id: 'ATT-' + Date.now(),
+        employeeId: emp.id,
+        date: today,
+        checkIn: nowTimeStr(),
+        checkOut: ''
+      });
+      saveState();
+      renderKioskLogs();
+      showToast(`Checked in: ${emp.name}`);
+    }
+
+    function performCheckOut() {
+      const emp = state.employees.find(x => x.id === state.selectedEmployeeId);
+      if (!emp) return;
+      const today = getTodayISO();
+      const rec = state.attendance.find(a => a.employeeId === emp.id && a.date === today);
+      if (!rec) return showToast('No check-in found for today', true);
+      if (rec.checkOut) return showToast('Already checked out today', true);
+      rec.checkOut = nowTimeStr();
+      saveState();
+      renderKioskLogs();
+      showToast(`Checked out: ${emp.name}`);
+    }
+
+    function renderKioskLogs() {
+      const today = getTodayISO();
+      document.getElementById('kioskDateLabel').textContent = `Date: ${today}`;
+      const logs = state.attendance.filter(a => a.date === today);
+      document.getElementById('kioskPresentCount').textContent = `${logs.length} Present`;
+      const tbody = document.getElementById('kioskLogsBody');
+      if (!logs.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400">No check-ins recorded today.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = logs.map(a => {
+        const emp = state.employees.find(e => e.id === a.employeeId);
+        if (!emp) return '';
+        const shift = getShiftById(emp.shiftId);
+        const isLate = shift && a.checkIn > shift.grace;
+        return `
+          <tr>
+            <td class="py-2.5 pr-3 font-medium text-slate-900">${escapeHtml(emp.name)} <span class="text-xs text-slate-400">(${escapeHtml(emp.code)})</span></td>
+            <td class="py-2.5 px-3 text-slate-600">${escapeHtml(emp.department)}</td>
+            <td class="py-2.5 px-3 font-mono text-xs">${escapeHtml(a.checkIn)}</td>
+            <td class="py-2.5 px-3 font-mono text-xs">${escapeHtml(a.checkOut || '—')}</td>
+            <td class="py-2.5 pl-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold ${isLate ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}">${isLate ? 'Late' : 'On Time'}</span></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // HR Tabs
+    function switchHrTab(tab) {
+      const tabs = ['reports', 'employees', 'leaves', 'settings', 'security'];
+      tabs.forEach(t => {
+        const cap = t.charAt(0).toUpperCase() + t.slice(1);
+        const section = document.getElementById(`hrTab${cap}`);
+        const btn = document.getElementById(`tab${cap}`);
+        if (section) section.classList.toggle('hidden', t !== tab);
+        if (btn) {
+          btn.className = t === tab
+            ? 'px-4 py-2.5 rounded-xl text-sm font-semibold bg-slate-900 text-white transition'
+            : 'px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition';
+        }
+      });
+      if (tab === 'reports') renderHrDashboard();
+      if (tab === 'employees') { populateShiftSelects(); resetEmployeeForm(); renderEmployeeMaster(); }
+      if (tab === 'leaves') { populateLeaveEmployeeSelect(); renderEmployeeLeaveBalances(); renderLeavesTable(); }
+      if (tab === 'settings') { renderOffDayCheckboxes(); populateDepartmentFilter(); populateShiftSelects(); renderShiftsTable(); }
+      if (tab === 'security') loadSecurityForm();
+    }
+
+    function loadSecurityForm() {
+      document.getElementById('secOperatorUsername').value = state.auth.operatorUsername || '';
+      document.getElementById('secOperatorPassword').value = '';
+      document.getElementById('secOperatorPasswordConfirm').value = '';
+      document.getElementById('secOperatorPassword').type = 'password';
+      document.getElementById('secOperatorPasswordConfirm').type = 'password';
+    }
+
+    function saveOperatorCredentials(e) {
+      e.preventDefault();
+      const username = document.getElementById('secOperatorUsername').value.trim();
+      const pass = document.getElementById('secOperatorPassword').value;
+      const confirmPass = document.getElementById('secOperatorPasswordConfirm').value;
+
+      if (!username) return showToast('Operator username is required', true);
+      if (username === state.auth.hrUsername) return showToast('Operator username cannot match HR username', true);
+      if (pass.length < 4) return showToast('Password must be at least 4 characters', true);
+      if (pass !== confirmPass) return showToast('Passwords do not match', true);
+
+      state.auth.operatorUsername = username;
+      state.auth.operatorPasswordHash = hashSecret(pass);
+      saveState();
+      loadSecurityForm();
+      showToast('Operator Kiosk credentials updated');
+    }
+
+    // Employees
+    function handlePhotoUpload(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        state.pendingPhoto = reader.result;
+        document.getElementById('empPhotoPreview').src = state.pendingPhoto;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function resetEmployeeForm() {
+      document.getElementById('empEditId').value = '';
+      document.getElementById('empFormTitle').textContent = 'Add Employee';
+      document.getElementById('empCode').value = nextEmployeeCode();
+      document.getElementById('empStatus').value = 'Active';
+      document.getElementById('empName').value = '';
+      document.getElementById('empCnic').value = '';
+      document.getElementById('empJoining').value = getTodayISO();
+      document.getElementById('empDepartment').value = '';
+      document.getElementById('empDesignation').value = '';
+      document.getElementById('empPhotoInput').value = '';
+      state.pendingPhoto = '';
+      document.getElementById('empPhotoPreview').src = 'https://placehold.co/64x64/e2e8f0/475569?text=EMP';
+    }
+
+    function saveEmployee(e) {
+      e.preventDefault();
+      const editId = document.getElementById('empEditId').value;
+      const data = {
+        code: document.getElementById('empCode').value.trim() || nextEmployeeCode(),
+        status: document.getElementById('empStatus').value,
+        name: document.getElementById('empName').value.trim(),
+        cnic: document.getElementById('empCnic').value.trim(),
+        joiningDate: document.getElementById('empJoining').value || getTodayISO(),
+        department: document.getElementById('empDepartment').value.trim(),
+        designation: document.getElementById('empDesignation').value.trim(),
+        shiftId: document.getElementById('empShift').value
+      };
+      if (editId) {
+        const idx = state.employees.findIndex(x => x.id === editId);
+        if (idx >= 0) {
+          state.employees[idx] = { ...state.employees[idx], ...data, photo: state.pendingPhoto || state.employees[idx].photo };
+        }
+        showToast('Employee updated');
+      } else {
+        state.employees.push({ id: 'EMP-' + Date.now(), ...data, photo: state.pendingPhoto || '' });
+        showToast('Employee added');
+      }
+      saveState();
+      resetEmployeeForm();
+      renderEmployeeMaster();
+    }
+
+    function editEmployee(id) {
+      const emp = state.employees.find(x => x.id === id);
+      if (!emp) return;
+      document.getElementById('empEditId').value = emp.id;
+      document.getElementById('empFormTitle').textContent = 'Edit Employee';
+      document.getElementById('empCode').value = emp.code;
+      document.getElementById('empStatus').value = emp.status;
+      document.getElementById('empName').value = emp.name;
+      document.getElementById('empCnic').value = emp.cnic || '';
+      document.getElementById('empJoining').value = emp.joiningDate || '';
+      document.getElementById('empDepartment').value = emp.department;
+      document.getElementById('empDesignation').value = emp.designation;
+      document.getElementById('empShift').value = emp.shiftId || (state.shifts[0]?.id || '');
+      state.pendingPhoto = emp.photo || '';
+      document.getElementById('empPhotoPreview').src = safePhotoSource(emp.photo, emp.code);
+    }
+
+    function deleteEmployee(id) {
+      state.employees = state.employees.filter(x => x.id !== id);
+      saveState();
+      renderEmployeeMaster();
+      showToast('Employee removed');
+    }
+
+    function renderEmployeeMaster() {
+      const q = (document.getElementById('empSearch')?.value || '').toLowerCase();
+      const rows = state.employees.filter(e =>
+        [e.code, e.name, e.department, e.designation, e.cnic].some(v => String(v || '').toLowerCase().includes(q))
+      );
+      const tbody = document.getElementById('employeeMasterBody');
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400">No employees in database. Add one or upload CSV.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = rows.map(e => {
+        const shift = getShiftById(e.shiftId);
+        return `
+          <tr>
+            <td class="py-2.5 pr-3 font-mono text-xs font-semibold text-indigo-700">${escapeHtml(e.code)}</td>
+            <td class="py-2.5 px-3 font-medium text-slate-900">${escapeHtml(e.name)}</td>
+            <td class="py-2.5 px-3 text-xs text-slate-600">${escapeHtml(e.department)} • ${escapeHtml(e.designation)}</td>
+            <td class="py-2.5 px-3 text-xs text-slate-600">${shift ? escapeHtml(shift.name) : '—'}</td>
+            <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold ${e.status === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${escapeHtml(e.status)}</span></td>
+            <td class="py-2.5 pl-3 text-xs space-x-1 whitespace-nowrap">
+              <button type="button" data-action="edit" data-id="${escapeHtml(e.id)}" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 font-semibold">Edit</button>
+              <button type="button" data-action="delete" data-id="${escapeHtml(e.id)}" class="px-2 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold">Delete</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function downloadSampleCSV() {
+      const csv = 'name,cnic,department,designation,joining_date,status\nAli Raza,35202-1234567-1,IT,Developer,2026-01-10,Active\nSara Khan,35202-7654321-2,HR,Executive,2026-02-01,Active';
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'employees_sample.csv';
+      a.click();
+    }
+
+    function handleBulkUpload(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const lines = String(reader.result || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        if (lines.length < 2) return showToast('CSV has no data rows', true);
+        const sep = lines[0].includes('\t') ? '\t' : ',';
+        const headers = lines[0].split(sep).map(h => h.trim().toLowerCase());
+        const idx = name => headers.indexOf(name);
+        let added = 0;
+        const defaultShiftId = state.shifts.find(s => s.isDefault)?.id || state.shifts[0]?.id || '';
+        for (let i = 1; i < lines.length; i++) {
+          const cols = lines[i].split(sep).map(c => c.trim());
+          const name = cols[idx('name')] || cols[0];
+          if (!name) continue;
+          state.employees.push({
+            id: 'EMP-' + Date.now() + '-' + i,
+            code: nextEmployeeCode(),
+            name,
+            cnic: idx('cnic') >= 0 ? cols[idx('cnic')] || '' : '',
+            department: idx('department') >= 0 ? cols[idx('department')] || 'General' : 'General',
+            designation: idx('designation') >= 0 ? cols[idx('designation')] || 'Staff' : 'Staff',
+            joiningDate: idx('joining_date') >= 0 ? cols[idx('joining_date')] || getTodayISO() : getTodayISO(),
+            status: idx('status') >= 0 && /inactive/i.test(cols[idx('status')]) ? 'Inactive' : 'Active',
+            shiftId: defaultShiftId,
+            photo: ''
+          });
+          added++;
+        }
+        saveState();
+        document.getElementById('bulkUploadStatus').textContent = `Imported ${added} employees with auto-assigned codes.`;
+        resetEmployeeForm();
+        renderEmployeeMaster();
+        showToast(`Imported ${added} employees`);
+      };
+      reader.readAsText(file);
+    }
+
+    function exportEmployeesCSV() {
+      const headers = ['Employee Code', 'Name', 'CNIC', 'Department', 'Designation', 'Joining Date', 'Status'];
+      const rows = state.employees.map(e => [e.code, e.name, e.cnic, e.department, e.designation, e.joiningDate, e.status]);
+      const csv = [headers, ...rows].map(r => r.map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `employees_${getTodayISO()}.csv`;
+      a.click();
+    }
+
+    // Leave Management
+    function populateLeaveEmployeeSelect() {
+      const sel = document.getElementById('leaveEmployeeId');
+      sel.innerHTML = state.employees.length
+        ? state.employees.map(e => `<option value="${escapeHtml(e.id)}">${escapeHtml(e.code)} — ${escapeHtml(e.name)}</option>`).join('')
+        : '<option value="">No employees available</option>';
+      if (!document.getElementById('leaveDate').value) document.getElementById('leaveDate').value = getTodayISO();
+    }
+
+    function renderEmployeeLeaveBalances() {
+      const empId = document.getElementById('leaveEmployeeId').value;
+      const dateStr = document.getElementById('leaveDate').value || getTodayISO();
+      const box = document.getElementById('leaveQuotaBox');
+      if (!empId) return (box.textContent = 'Add an employee first.');
+      const [year, month] = dateStr.split('-');
+      const empLeaves = state.leaves.filter(l => l.employeeId === empId);
+      const annualYear = empLeaves.filter(l => l.type === 'ANNUAL' && l.date.startsWith(year + '-')).length;
+      const annualMonth = empLeaves.filter(l => l.type === 'ANNUAL' && l.date.startsWith(`${year}-${month}`)).length;
+      const shortMonth = empLeaves.filter(l => l.type === 'SHORT' && l.date.startsWith(`${year}-${month}`)).length;
+      const halfMonth = empLeaves.filter(l => l.type === 'HALF' && l.date.startsWith(`${year}-${month}`)).length;
+      box.innerHTML = `
+        <div class="font-semibold text-slate-800 mb-1">Quotas for ${year}-${month}</div>
+        <div>Annual: <b>${annualYear}/12</b> yr (<b>${annualMonth}/1</b> mo) • Short: <b>${shortMonth}/3</b> mo • Half Day: <b>${halfMonth}/1</b> mo</div>
+      `;
+    }
+
+    function saveLeaveRecord(e) {
+      e.preventDefault();
+      const employeeId = document.getElementById('leaveEmployeeId').value;
+      const date = document.getElementById('leaveDate').value;
+      const type = document.getElementById('leaveType').value;
+      const windowStr = document.getElementById('leaveWindow').value.trim();
+      const reason = document.getElementById('leaveReason').value.trim();
+      if (!employeeId || !date) return;
+
+      const [year, month] = date.split('-');
+      const empLeaves = state.leaves.filter(l => l.employeeId === employeeId);
+      if (empLeaves.some(l => l.date === date && l.type === type)) {
+        return showToast('Duplicate leave entry for this date and type', true);
+      }
+      if (type === 'ANNUAL') {
+        if (empLeaves.filter(l => l.type === 'ANNUAL' && l.date.startsWith(year + '-')).length >= 12) {
+          return showToast('Annual leave yearly limit (12) reached', true);
+        }
+        if (empLeaves.filter(l => l.type === 'ANNUAL' && l.date.startsWith(`${year}-${month}`)).length >= 1) {
+          return showToast('Annual leave monthly limit (1) reached', true);
+        }
+      } else if (type === 'SHORT') {
+        if (empLeaves.filter(l => l.type === 'SHORT' && l.date.startsWith(`${year}-${month}`)).length >= 3) {
+          return showToast('Short leave monthly limit (3) reached', true);
+        }
+      } else if (type === 'HALF') {
+        if (empLeaves.filter(l => l.type === 'HALF' && l.date.startsWith(`${year}-${month}`)).length >= 1) {
+          return showToast('Half day monthly limit (1) reached', true);
+        }
+      }
+
+      state.leaves.push({ id: 'LV-' + Date.now(), employeeId, date, type, window: windowStr, reason });
+      saveState();
+      document.getElementById('leaveWindow').value = '';
+      document.getElementById('leaveReason').value = '';
+      renderEmployeeLeaveBalances();
+      renderLeavesTable();
+      showToast('Leave saved');
+    }
+
+    function deleteLeaveRecord(id) {
+      state.leaves = state.leaves.filter(l => l.id !== id);
+      saveState();
+      renderEmployeeLeaveBalances();
+      renderLeavesTable();
+      showToast('Leave deleted');
+    }
+
+    function renderLeavesTable() {
+      const monthFilter = document.getElementById('leaveFilterMonth')?.value || '';
+      const list = state.leaves.filter(l => !monthFilter || l.date.startsWith(monthFilter));
+      const tbody = document.getElementById('leavesTableBody');
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="py-8 text-center text-slate-400">No leave records found.</td></tr>';
+        return;
+      }
+      const labels = { ANNUAL: 'Annual', SHORT: 'Short Leave', HALF: 'Half Day' };
+      const styles = { ANNUAL: 'bg-indigo-100 text-indigo-700', SHORT: 'bg-sky-100 text-sky-700', HALF: 'bg-amber-100 text-amber-700' };
+      tbody.innerHTML = list.map(l => {
+        const emp = state.employees.find(e => e.id === l.employeeId);
+        return `
+          <tr>
+            <td class="py-2.5 pr-3 font-medium text-slate-900">${emp ? `${escapeHtml(emp.name)} (${escapeHtml(emp.code)})` : 'Unknown'}</td>
+            <td class="py-2.5 px-3 font-mono text-xs">${escapeHtml(l.date)}</td>
+            <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold ${styles[l.type] || 'bg-slate-100'}">${escapeHtml(labels[l.type] || l.type)}</span></td>
+            <td class="py-2.5 px-3 text-xs text-slate-600">${escapeHtml([l.window, l.reason].filter(Boolean).join(' • ') || '—')}</td>
+            <td class="py-2.5 pl-3 text-xs"><button type="button" data-action="delete" data-id="${escapeHtml(l.id)}" class="px-2.5 py-1 rounded bg-rose-50 text-rose-700 font-semibold">Delete</button></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // Shifts
+    function renderOffDayCheckboxes(selected = [0]) {
+      const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      document.getElementById('shiftOffDays').innerHTML = days.map((d, i) => `
+        <label class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 cursor-pointer">
+          <input type="checkbox" name="offDay" value="${i}" ${selected.includes(i) ? 'checked' : ''} /> ${d}
+        </label>
+      `).join('');
+    }
+
+    function populateShiftSelects() {
+      const opts = state.shifts.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} (${escapeHtml(s.start)}-${escapeHtml(s.end)})</option>`).join('');
+      const empShift = document.getElementById('empShift');
+      const bulkShift = document.getElementById('bulkShiftSelect');
+      if (empShift) empShift.innerHTML = opts;
+      if (bulkShift) bulkShift.innerHTML = opts;
+    }
+
+    function populateDepartmentFilter() {
+      const depts = [...new Set(state.employees.map(e => e.department).filter(Boolean))];
+      const repDept = document.getElementById('reportDepartment');
+      const bulkDept = document.getElementById('bulkDeptSelect');
+      if (repDept) {
+        const cur = repDept.value;
+        repDept.innerHTML = '<option value="">All Departments</option>' + depts.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+        repDept.value = cur;
+      }
+      if (bulkDept) {
+        bulkDept.innerHTML = depts.length ? depts.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('') : '<option value="">No departments</option>';
+      }
+    }
+
+    function saveShift(e) {
+      e.preventDefault();
+      const editId = document.getElementById('shiftEditId').value;
+      const offDays = [...document.querySelectorAll('#shiftOffDays input:checked')].map(i => Number(i.value));
+      const isDefault = document.getElementById('shiftDefault').checked;
+      if (isDefault) state.shifts.forEach(s => (s.isDefault = false));
+      const shiftData = {
+        name: document.getElementById('shiftName').value.trim(),
+        start: document.getElementById('shiftStart').value,
+        grace: document.getElementById('shiftGrace').value,
+        end: document.getElementById('shiftEnd').value,
+        offDays,
+        isDefault: isDefault || state.shifts.length === 0
+      };
+      if (editId) {
+        const idx = state.shifts.findIndex(s => s.id === editId);
+        if (idx >= 0) state.shifts[idx] = { ...state.shifts[idx], ...shiftData };
+      } else {
+        state.shifts.push({ id: 'SHIFT-' + Date.now(), ...shiftData });
+      }
+      saveState();
+      document.getElementById('shiftEditId').value = '';
+      document.getElementById('shiftName').value = '';
+      populateShiftSelects();
+      renderShiftsTable();
+      showToast('Shift saved');
+    }
+
+    function editShift(id) {
+      const s = state.shifts.find(x => x.id === id);
+      if (!s) return;
+      document.getElementById('shiftEditId').value = s.id;
+      document.getElementById('shiftName').value = s.name;
+      document.getElementById('shiftStart').value = s.start;
+      document.getElementById('shiftGrace').value = s.grace;
+      document.getElementById('shiftEnd').value = s.end;
+      document.getElementById('shiftDefault').checked = !!s.isDefault;
+      renderOffDayCheckboxes(s.offDays || []);
+    }
+
+    function deleteShift(id) {
+      if (state.shifts.length <= 1) return showToast('At least one shift is required', true);
+      state.shifts = state.shifts.filter(s => s.id !== id);
+      saveState();
+      populateShiftSelects();
+      renderShiftsTable();
+    }
+
+    function renderShiftsTable() {
+      const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      document.getElementById('shiftsTableBody').innerHTML = state.shifts.map(s => `
+        <tr>
+          <td class="py-2.5 pr-3 font-medium text-slate-900">${escapeHtml(s.name)} ${s.isDefault ? '<span class="ml-1 text-xs px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">Default</span>' : ''}</td>
+          <td class="py-2.5 px-3 font-mono text-xs">${escapeHtml(s.start)} - ${escapeHtml(s.end)} (Grace ${escapeHtml(s.grace)})</td>
+          <td class="py-2.5 px-3 text-xs text-slate-600">${(s.offDays || []).map(d => days[d]).join(', ') || 'None'}</td>
+          <td class="py-2.5 pl-3 text-xs space-x-1">
+            <button type="button" data-action="edit" data-id="${escapeHtml(s.id)}" class="px-2 py-1 rounded bg-slate-100 font-semibold">Edit</button>
+            <button type="button" data-action="delete" data-id="${escapeHtml(s.id)}" class="px-2 py-1 rounded bg-rose-50 text-rose-700 font-semibold">Delete</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function bulkAssignShift() {
+      const dept = document.getElementById('bulkDeptSelect').value;
+      const shiftId = document.getElementById('bulkShiftSelect').value;
+      if (!dept || !shiftId) return;
+      state.employees.forEach(e => { if (e.department === dept) e.shiftId = shiftId; });
+      saveState();
+      showToast(`Assigned shift to ${dept}`);
+    }
+
+    // Reports & Dashboard
+    function applyKpiFilter(mode) {
+      const typeEl = document.getElementById('reportType');
+      if (mode === 'late') typeEl.value = 'late';
+      else if (mode === 'absent') typeEl.value = 'absent';
+      else typeEl.value = 'daily';
+      onReportTypeChange();
+    }
+
+    function onReportTypeChange() {
+      const type = document.getElementById('reportType').value;
+      const bar = document.getElementById('summaryDateBar');
+      bar.classList.toggle('hidden', type !== 'summary');
+      bar.classList.toggle('flex', type === 'summary');
+      if (type === 'summary' && !document.getElementById('summaryStartDate').value) {
+        setSummaryCurrentMonth();
+        return;
+      }
+      renderHrDashboard();
+    }
+
+    function setSummaryCurrentMonth() {
+      const ref = document.getElementById('reportDate')?.value || getTodayISO();
+      const [y, m] = ref.split('-').map(Number);
+      const start = `${y}-${String(m).padStart(2, '0')}-01`;
+      const lastDay = new Date(y, m, 0).getDate();
+      const end = `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+      document.getElementById('summaryStartDate').value = start;
+      document.getElementById('summaryEndDate').value = end;
+      renderHrDashboard();
+    }
+
+    function resetReportFilters() {
+      document.getElementById('reportType').value = 'daily';
+      document.getElementById('reportDate').value = getTodayISO();
+      document.getElementById('reportDepartment').value = '';
+      document.getElementById('reportSearch').value = '';
+      onReportTypeChange();
+    }
+
+    function renderHrDashboard() {
+      populateDepartmentFilter();
+      const dateEl = document.getElementById('reportDate');
+      if (!dateEl.value) dateEl.value = getTodayISO();
+      const date = dateEl.value;
+      const dept = document.getElementById('reportDepartment').value;
+      const q = (document.getElementById('reportSearch').value || '').toLowerCase();
+      const type = document.getElementById('reportType').value;
+
+      const activeEmps = state.employees.filter(e => e.status === 'Active');
+      const dayLogs = state.attendance.filter(a => a.date === date);
+      const presentIds = new Set(dayLogs.map(a => a.employeeId));
+      const lateLogs = dayLogs.filter(a => {
+        const emp = state.employees.find(e => e.id === a.employeeId);
+        const shift = emp ? getShiftById(emp.shiftId) : null;
+        return shift && a.checkIn > shift.grace;
+      });
+      const absentEmps = activeEmps.filter(e => !presentIds.has(e.id));
+
+      document.getElementById('kpiTotal').textContent = activeEmps.length;
+      document.getElementById('kpiPresent').textContent = dayLogs.length;
+      document.getElementById('kpiLate').textContent = lateLogs.length;
+      document.getElementById('kpiAbsent').textContent = absentEmps.length;
+
+      const thead = document.getElementById('reportThead');
+      const tbody = document.getElementById('reportTbody');
+      const titleEl = document.getElementById('reportTitle');
+      const countEl = document.getElementById('reportCount');
+
+      const filteredEmps = state.employees.filter(e =>
+        (!dept || e.department === dept) &&
+        (!q || [e.code, e.name, e.department, e.cnic].some(v => String(v || '').toLowerCase().includes(q)))
+      );
+
+      if (type === 'summary') {
+        titleEl.textContent = 'Attendance Summary';
+        thead.innerHTML = '<tr><th class="py-3 px-4">Code</th><th class="py-3 px-4">Employee</th><th class="py-3 px-4">Department</th><th class="py-3 px-4">Present Days</th><th class="py-3 px-4">Absent Days</th><th class="py-3 px-4">Leaves (A/S/H)</th><th class="py-3 px-4">Late</th></tr>';
+        const start = document.getElementById('summaryStartDate').value || date;
+        const end = document.getElementById('summaryEndDate').value || date;
+        const dates = [];
+        const cur = new Date(start + 'T00:00:00');
+        const endD = new Date(end + 'T00:00:00');
+        while (cur <= endD && dates.length < 366) {
+          dates.push(cur.toISOString().slice(0, 10));
+          cur.setDate(cur.getDate() + 1);
+        }
+        const rows = filteredEmps.map(e => {
+          const shift = getShiftById(e.shiftId);
+          const offDays = new Set(shift?.offDays || [0]);
+          const empAtt = state.attendance.filter(a => a.employeeId === e.id && dates.includes(a.date));
+          const empLeaves = state.leaves.filter(l => l.employeeId === e.id && dates.includes(l.date));
+          const presentDays = empAtt.length;
+          const lateCount = empAtt.filter(a => shift && a.checkIn > shift.grace).length;
+          const aCount = empLeaves.filter(l => l.type === 'ANNUAL').length;
+          const sCount = empLeaves.filter(l => l.type === 'SHORT').length;
+          const hCount = empLeaves.filter(l => l.type === 'HALF').length;
+          const credit = aCount + hCount * 0.5;
+          const workingDays = dates.filter(d => {
+            const dow = new Date(d + 'T00:00:00').getDay();
+            return !offDays.has(dow) && (!e.joiningDate || d >= e.joiningDate);
+          }).length;
+          const absentDays = Math.max(0, Number((workingDays - presentDays - credit).toFixed(1)));
+          return { e, presentDays, absentDays, aCount, sCount, hCount, lateCount };
+        });
+        countEl.textContent = `${rows.length} employees`;
+        tbody.innerHTML = rows.length ? rows.map(r => `
+          <tr>
+            <td class="py-3 px-4 font-mono text-xs font-semibold text-indigo-700">${escapeHtml(r.e.code)}</td>
+            <td class="py-3 px-4 font-medium text-slate-900">${escapeHtml(r.e.name)}</td>
+            <td class="py-3 px-4 text-slate-600">${escapeHtml(r.e.department)}</td>
+            <td class="py-3 px-4 font-semibold text-emerald-700">${r.presentDays}</td>
+            <td class="py-3 px-4 font-semibold text-rose-700">${r.absentDays}</td>
+            <td class="py-3 px-4 text-xs">${r.aCount}/${r.sCount}/${r.hCount}</td>
+            <td class="py-3 px-4 text-amber-700 font-semibold">${r.lateCount}</td>
+          </tr>
+        `).join('') : '<tr><td colspan="7" class="py-8 text-center text-slate-400">No records found.</td></tr>';
+        return;
+      }
+
+      thead.innerHTML = '<tr><th class="py-3 px-4">Code</th><th class="py-3 px-4">Employee</th><th class="py-3 px-4">Department</th><th class="py-3 px-4">Check-In</th><th class="py-3 px-4">Check-Out</th><th class="py-3 px-4">Status</th></tr>';
+      let rows = [];
+      if (type === 'absent') {
+        titleEl.textContent = `Absent Employees (${date})`;
+        rows = filteredEmps.filter(e => e.status === 'Active' && !state.attendance.some(a => a.employeeId === e.id && a.date === date)).map(e => ({ e, checkIn: '—', checkOut: '—', status: 'Absent', badge: 'bg-rose-100 text-rose-700' }));
+      } else {
+        titleEl.textContent = type === 'late' ? `Late Comers (${date})` : type === 'early' ? `Early Check-out (${date})` : type === 'missing' ? `Missing Check-out (${date})` : `Daily Attendance (${date})`;
+        state.attendance.filter(a => a.date === date).forEach(a => {
+          const e = filteredEmps.find(x => x.id === a.employeeId);
+          if (!e) return;
+          const shift = getShiftById(e.shiftId);
+          const isLate = shift && a.checkIn > shift.grace;
+          const isEarly = a.checkOut && shift && a.checkOut < shift.end;
+          const isMissing = !a.checkOut;
+          if (type === 'late' && !isLate) return;
+          if (type === 'early' && !isEarly) return;
+          if (type === 'missing' && !isMissing) return;
+          const status = isLate ? 'Late' : isMissing ? 'Missing Out' : isEarly ? 'Early Out' : 'Present';
+          const badge = isLate ? 'bg-amber-100 text-amber-700' : isMissing ? 'bg-slate-200 text-slate-700' : 'bg-emerald-100 text-emerald-700';
+          rows.push({ e, checkIn: a.checkIn, checkOut: a.checkOut || '—', status, badge });
+        });
+      }
+      countEl.textContent = `${rows.length} records`;
+      tbody.innerHTML = rows.length ? rows.map(r => `
+        <tr>
+          <td class="py-3 px-4 font-mono text-xs font-semibold text-indigo-700">${escapeHtml(r.e.code)}</td>
+          <td class="py-3 px-4 font-medium text-slate-900">${escapeHtml(r.e.name)}</td>
+          <td class="py-3 px-4 text-slate-600">${escapeHtml(r.e.department)}</td>
+          <td class="py-3 px-4 font-mono text-xs">${escapeHtml(r.checkIn)}</td>
+          <td class="py-3 px-4 font-mono text-xs">${escapeHtml(r.checkOut)}</td>
+          <td class="py-3 px-4"><span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${r.badge}">${escapeHtml(r.status)}</span></td>
+        </tr>
+      `).join('') : '<tr><td colspan="6" class="py-8 text-center text-slate-400">No records match the current filter.</td></tr>';
+    }
+
+    function exportCSV() {
+      const date = document.getElementById('reportDate').value || getTodayISO();
+      const headers = ['Date', 'Employee Code', 'Name', 'Department', 'Check-In', 'Check-Out'];
+      const rows = state.attendance.filter(a => a.date === date).map(a => {
+        const e = state.employees.find(x => x.id === a.employeeId);
+        return [a.date, e?.code || '', e?.name || '', e?.department || '', a.checkIn, a.checkOut || ''];
+      });
+      const csv = [headers, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `attendance_${date}.csv`;
+      a.click();
+    }
+
+    setInterval(() => {
+      const el = document.getElementById('liveClock');
+      if (el) el.textContent = new Date().toLocaleTimeString();
+    }, 1000);
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      loadState();
+      bindRecordActions();
+      document.getElementById('reportDate').value = getTodayISO();
+      document.getElementById('loginUsername').value = state.auth.operatorUsername;
+      await connectCloud();
+      if (state.session?.role === 'hr') openPortal('hr');
+      else if (state.session?.role === 'operator') openPortal('kiosk');
+    });
   </script>
 </body>
 </html>

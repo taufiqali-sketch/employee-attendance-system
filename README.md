@@ -8,15 +8,10 @@ The URL will be `https://taufiqali-sketch.github.io/employee-attendance-system/`
 
 ## Shared real-time data setup
 
-The app is currently in local-only mode until it is connected to a Supabase project.
-
-1. Create a Supabase project.
-2. In its **SQL Editor**, run the contents of [`schema.sql`](schema.sql).
-3. In `index.html`, set `CLOUD_CONFIG.url` to the project URL and `CLOUD_CONFIG.anonKey` to the project's anon/public key.
-4. Commit and push the change. All visitors to the published site will then share the database and receive live updates.
+The original attendance page is preserved and connects to the public Supabase project `vufwhzisiuutlwzwpqat`. Run the current [`schema.sql`](schema.sql) in that project's **SQL Editor**. Run it again if you previously ran an older version; the current schema also enables shared shift settings. When connected, the page header shows **Shared cloud connected — live updates on**.
 
 Only the anon/public key belongs in this browser app. Never put a `service_role` key in HTML or a public repository.
 
 ## Public access warning
 
-This configuration intentionally allows anyone with the site URL to read, add, change, and delete every record, without signing in. The database is not private or protected from vandalism. Do not store CNICs, passwords, or other sensitive personal information in it. The app does not collect CNICs.
+This configuration intentionally allows anyone with the site URL to read, add, change, and delete every shared record, without server-side authentication. The original page includes a CNIC field, so any CNIC entered is publicly readable. Do not enter real CNICs, passwords, or other sensitive personal information. The username/password screen is client-side only and does not protect the public database from direct access or vandalism.

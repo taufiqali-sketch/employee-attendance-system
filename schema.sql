@@ -1,9 +1,16 @@
 create table if not exists public.ams_records (
-  kind text not null check (kind in ('employees', 'attendance', 'leaves')),
+  kind text not null,
   id text not null,
   record jsonb not null check (jsonb_typeof(record) = 'object'),
   primary key (kind, id)
 );
+
+alter table public.ams_records
+  drop constraint if exists ams_records_kind_check;
+
+alter table public.ams_records
+  add constraint ams_records_kind_check
+  check (kind in ('employees', 'attendance', 'leaves', 'shifts'));
 
 create unique index if not exists ams_one_checkin_per_employee_per_day
   on public.ams_records ((record->>'employeeId'), (record->>'date'))
