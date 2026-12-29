@@ -2,9 +2,7 @@
 
 ## Public website
 
-This static site can be published with GitHub Pages:
-
-Before the first deployment, open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**. The workflow token cannot enable Pages itself. Then run **Actions → Deploy static website → Run workflow**.
+GitHub Pages is configured to deploy the `main` branch from the repository root. Commits pushed to `main` publish automatically.
 
 The URL will be `https://taufiqali-sketch.github.io/employee-attendance-system/`.
 
