@@ -652,7 +652,7 @@
         if (error) throw error;
         for (const kind of CLOUD_KINDS) {
           const records = data.filter(row => row.kind === kind);
-          if (kind === 'shifts' && !records.length) continue;
+          if (!records.length) continue;
           state[kind] = records.map(row => row.record);
           cloudSnapshot[kind] = new Map(records.map(row => [String(row.id), row.record]));
         }
@@ -769,10 +769,6 @@
     }
 
     function saveState() {
-      localStorage.setItem(STORAGE_KEYS.employees, JSON.stringify(state.employees));
-      localStorage.setItem(STORAGE_KEYS.attendance, JSON.stringify(state.attendance));
-      localStorage.setItem(STORAGE_KEYS.leaves, JSON.stringify(state.leaves));
-      localStorage.setItem(STORAGE_KEYS.shifts, JSON.stringify(state.shifts));
       localStorage.setItem(STORAGE_KEYS.session, JSON.stringify(state.session));
       localStorage.setItem(STORAGE_KEYS.auth, JSON.stringify(state.auth));
       queueCloudSync();
