@@ -769,6 +769,10 @@
     }
 
     function saveState() {
+      localStorage.setItem(STORAGE_KEYS.employees, JSON.stringify(state.employees));
+      localStorage.setItem(STORAGE_KEYS.attendance, JSON.stringify(state.attendance));
+      localStorage.setItem(STORAGE_KEYS.leaves, JSON.stringify(state.leaves));
+      localStorage.setItem(STORAGE_KEYS.shifts, JSON.stringify(state.shifts));
       localStorage.setItem(STORAGE_KEYS.session, JSON.stringify(state.session));
       localStorage.setItem(STORAGE_KEYS.auth, JSON.stringify(state.auth));
       queueCloudSync();
