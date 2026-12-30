@@ -1128,6 +1128,11 @@
         }
         showToast('Employee updated');
       } else {
+        const duplicate = state.employees.find(x =>
+          (data.cnic && x.cnic && x.cnic === data.cnic) ||
+          x.name.trim().toLowerCase() === data.name.trim().toLowerCase()
+        );
+        if (duplicate) return showToast(`Duplicate: ${duplicate.name} (${duplicate.code}) already exists`, true);
         state.employees.push({ id: 'EMP-' + Date.now(), ...data, photo: state.pendingPhoto || '' });
         showToast('Employee added');
       }
@@ -1156,6 +1161,8 @@
     function deleteEmployee(id) {
       if (cloudIsLoading()) return;
       state.employees = state.employees.filter(x => x.id !== id);
+      state.attendance = state.attendance.filter(x => x.employeeId !== id);
+      state.leaves = state.leaves.filter(x => x.employeeId !== id);
       saveState();
       renderEmployeeMaster();
       showToast('Employee removed');
@@ -1209,17 +1216,23 @@
         const sep = lines[0].includes('\t') ? '\t' : ',';
         const headers = lines[0].split(sep).map(h => h.trim().toLowerCase());
         const idx = name => headers.indexOf(name);
-        let added = 0;
+        let added = 0, skipped = 0;
         const defaultShiftId = state.shifts.find(s => s.isDefault)?.id || state.shifts[0]?.id || '';
         for (let i = 1; i < lines.length; i++) {
           const cols = lines[i].split(sep).map(c => c.trim());
           const name = cols[idx('name')] || cols[0];
           if (!name) continue;
+          const cnic = idx('cnic') >= 0 ? cols[idx('cnic')] || '' : '';
+          const duplicate = state.employees.find(x =>
+            (cnic && x.cnic && x.cnic === cnic) ||
+            x.name.trim().toLowerCase() === name.trim().toLowerCase()
+          );
+          if (duplicate) { skipped++; continue; }
           state.employees.push({
             id: 'EMP-' + Date.now() + '-' + i,
             code: nextEmployeeCode(),
             name,
-            cnic: idx('cnic') >= 0 ? cols[idx('cnic')] || '' : '',
+            cnic,
             department: idx('department') >= 0 ? cols[idx('department')] || 'General' : 'General',
             designation: idx('designation') >= 0 ? cols[idx('designation')] || 'Staff' : 'Staff',
             joiningDate: idx('joining_date') >= 0 ? cols[idx('joining_date')] || getTodayISO() : getTodayISO(),
@@ -1230,10 +1243,13 @@
           added++;
         }
         saveState();
-        document.getElementById('bulkUploadStatus').textContent = `Imported ${added} employees with auto-assigned codes.`;
+        const statusMsg = skipped > 0
+          ? `Imported ${added} employees. Skipped ${skipped} duplicate(s).`
+          : `Imported ${added} employees with auto-assigned codes.`;
+        document.getElementById('bulkUploadStatus').textContent = statusMsg;
         resetEmployeeForm();
         renderEmployeeMaster();
-        showToast(`Imported ${added} employees`);
+        showToast(skipped > 0 ? `Imported ${added}, skipped ${skipped} duplicates` : `Imported ${added} employees`);
       };
       reader.readAsText(file);
     }
