@@ -654,7 +654,7 @@
           if (changed.length) {
             const { error } = await cloud.from('ams_records').upsert(changed, { onConflict: 'kind,id' });
             if (error) throw error;
-            for (const { id, record } of changed) previous.set(id, record);
+            for (const { id, record } of changed) previous.set(id, JSON.parse(JSON.stringify(record)));
           }
         }
       }).catch(error => {
@@ -686,7 +686,7 @@
         cloudSnapshot[row.kind].delete(id);
         if (index >= 0) records.splice(index, 1);
       } else {
-        cloudSnapshot[row.kind].set(id, row.record);
+        cloudSnapshot[row.kind].set(id, JSON.parse(JSON.stringify(row.record)));
         if (index >= 0) records[index] = row.record;
         else records.push(row.record);
       }
@@ -728,7 +728,7 @@
           const records = data.filter(row => row.kind === kind);
           if (!records.length) continue;
           state[kind] = records.map(row => row.record);
-          cloudSnapshot[kind] = new Map(records.map(row => [String(row.id), row.record]));
+          cloudSnapshot[kind] = new Map(records.map(row => [String(row.id), JSON.parse(JSON.stringify(row.record))]));
         }
         saveState();
         const missingRecords = CLOUD_KINDS.flatMap(kind =>
