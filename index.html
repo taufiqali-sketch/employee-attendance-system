@@ -1441,6 +1441,8 @@
     function deleteShift(id) {
       if (cloudIsLoading()) return;
       if (state.shifts.length <= 1) return showToast('At least one shift is required', true);
+      const fallbackId = state.shifts.find(s => s.id !== id && s.isDefault)?.id || state.shifts.find(s => s.id !== id)?.id;
+      state.employees.forEach(e => { if (e.shiftId === id) e.shiftId = fallbackId; });
       state.shifts = state.shifts.filter(s => s.id !== id);
       saveState();
       populateShiftSelects();
@@ -1532,7 +1534,7 @@
       const absentEmps = activeEmps.filter(e => !presentIds.has(e.id));
 
       document.getElementById('kpiTotal').textContent = activeEmps.length;
-      document.getElementById('kpiPresent').textContent = dayLogs.length;
+      document.getElementById('kpiPresent').textContent = dayLogs.filter(a => state.employees.some(e => e.id === a.employeeId)).length;
       document.getElementById('kpiLate').textContent = lateLogs.length;
       document.getElementById('kpiAbsent').textContent = absentEmps.length;
 
