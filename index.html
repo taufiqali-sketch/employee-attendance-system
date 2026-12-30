@@ -411,6 +411,80 @@
         </div>
       </div>
 
+      <!-- HR Tab 4: Shift Settings -->
+      <div id="hrTabSettings" class="hidden space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+            <h3 class="text-lg font-bold text-slate-900">Add / Edit Shift</h3>
+            <form onsubmit="saveShift(event)" class="space-y-3">
+              <input id="shiftEditId" type="hidden" />
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Shift Name *</label>
+                <input id="shiftName" type="text" required placeholder="e.g. Morning Shift" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div class="grid grid-cols-3 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Start</label>
+                  <input id="shiftStart" type="time" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Grace</label>
+                  <input id="shiftGrace" type="time" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">End</label>
+                  <input id="shiftEnd" type="time" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Off Days</label>
+                <div id="shiftOffDays" class="flex flex-wrap gap-2"></div>
+              </div>
+              <label class="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                <input id="shiftDefault" type="checkbox" class="rounded" />
+                Set as default shift
+              </label>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition">Save Shift</button>
+            </form>
+          </div>
+
+          <div class="lg:col-span-7 space-y-6">
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+              <h3 class="text-lg font-bold text-slate-900">Shifts</h3>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                  <thead class="border-b border-slate-200 text-xs uppercase text-slate-500">
+                    <tr>
+                      <th class="py-2.5 pr-3">Name</th>
+                      <th class="py-2.5 px-3">Hours</th>
+                      <th class="py-2.5 px-3">Off Days</th>
+                      <th class="py-2.5 pl-3">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="shiftsTableBody" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-3">
+              <h3 class="text-lg font-bold text-slate-900">Bulk Assign Shift</h3>
+              <p class="text-xs text-slate-500">Assign a shift to all employees in a department at once.</p>
+              <div class="flex flex-wrap items-end gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Department</label>
+                  <select id="bulkDeptSelect" class="px-3 py-2 rounded-xl border border-slate-300 text-sm"></select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Shift</label>
+                  <select id="bulkShiftSelect" class="px-3 py-2 rounded-xl border border-slate-300 text-sm"></select>
+                </div>
+                <button type="button" onclick="bulkAssignShift()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">Assign</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- HR Tab 5: Security -->
       <div id="hrTabSecurity" class="hidden max-w-xl">
         <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
