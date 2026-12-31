@@ -24,7 +24,7 @@ The pages use the Supabase project `vufwhzisiuutlwzwpqat`. Only the publishable 
 
 ## Accounts and roles
 
-Admins add accounts and assign roles in the **Users** tab. An account without a role can do nothing.
+Admins add accounts and assign roles in the **Users** tab. An account without a role can do nothing. Admins and HR sign in with an email address, operators with a username. Internally a username is stored as `username@operator.local`, because Supabase needs an email-shaped ID; no mail is sent to it.
 
 | Role | Access |
 |---|---|

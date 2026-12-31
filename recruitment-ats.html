@@ -2246,7 +2246,7 @@
           return;
         }
         AMSAuth.onSignedOut(() => location.replace('index.html?next=recruitment'));
-        document.getElementById('atsUser').textContent = user.email;
+        document.getElementById('atsUser').textContent = user.name;
         loadState();
         renderAll();
         document.body.classList.remove('invisible');

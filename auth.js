@@ -12,7 +12,20 @@ window.AMSAuth = (() => {
   // Copies of shared data kept in this browser, removed on sign-out
   const CACHE_PREFIXES = ['ams_employees_', 'ams_attendance_', 'ams_leaves_', 'ams_shifts_', 'ams_session_', 'ams_auth_', 'recruitment_ats_'];
 
+  // Operators sign in with a username. Supabase accounts need an email-shaped ID, so the
+  // username gets this ending. No mail is ever sent to it.
+  const USERNAME_DOMAIN = '@operator.local';
+
   let clientPromise = null;
+
+  function toEmail(login) {
+    const value = login.trim().toLowerCase();
+    return value.includes('@') ? value : value + USERNAME_DOMAIN;
+  }
+
+  function toName(email = '') {
+    return email.endsWith(USERNAME_DOMAIN) ? email.slice(0, -USERNAME_DOMAIN.length) : email;
+  }
 
   function loadLibrary() {
     if (window.supabase?.createClient) return Promise.resolve();
@@ -52,11 +65,11 @@ window.AMSAuth = (() => {
     return clientPromise;
   }
 
-  // { role, email } for a signed-in user, or null. role is null if none was assigned.
+  // { role, name } for a signed-in user, or null. role is null if none was assigned.
   function describe(session) {
     if (!session?.user) return null;
     const role = session.user.app_metadata?.role;
-    return { role: ['admin', 'hr', 'operator'].includes(role) ? role : null, email: session.user.email || '' };
+    return { role: ['admin', 'hr', 'operator'].includes(role) ? role : null, name: toName(session.user.email) };
   }
 
   async function currentUser() {
@@ -77,13 +90,14 @@ window.AMSAuth = (() => {
   // Admin only; the server function checks the caller
   async function manageUsers(action, details = {}) {
     const { data, error } = await (await client()).functions.invoke('manage-users', { body: { action, ...details } });
-    if (!error) return data;
+    if (!error) return data.users ? { users: data.users.map((u) => ({ ...u, name: toName(u.email) })) } : data;
     const reply = await error.context?.json?.().catch(() => null);
+    if (/already been registered/.test(reply?.error)) throw new Error('That username or email is already in use.');
     throw new Error(reply?.error || reply?.message || error.message);
   }
 
-  async function signIn(email, password) {
-    const { data, error } = await (await client()).auth.signInWithPassword({ email, password });
+  async function signIn(login, password) {
+    const { data, error } = await (await client()).auth.signInWithPassword({ email: toEmail(login), password });
     if (error) throw error;
     const user = describe(data.session);
     if (!user.role) {
@@ -125,5 +139,5 @@ window.AMSAuth = (() => {
     }
   }
 
-  return { client, currentUser, signIn, signOut, manageUsers, onSignedOut, fetchRecords };
+  return { client, currentUser, signIn, signOut, manageUsers, toEmail, onSignedOut, fetchRecords };
 })();
