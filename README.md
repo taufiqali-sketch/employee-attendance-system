@@ -42,6 +42,8 @@ There is no "forgot password" email. An admin sets a new password in the **Users
 
 Admins and HR manage stations in the **Stations** tab. A station with staff or past check-ins cannot be deleted; make it inactive instead.
 
+Each station can have one or more shifts, and stations can share them. With none chosen, every shift is available. Each employee has one shift, picked from those at their station.
+
 Every check-in stores the station where it was made, so reports stay right after someone moves. An admin can lock an operator account to a station in the **Users** tab, and the database then refuses check-ins for any other station. Visiting staff can still check in there. An open kiosk picks up a station change within about five minutes.
 
 When updating the site, run `schema.sql` and deploy `manage-users` before pushing the pages.

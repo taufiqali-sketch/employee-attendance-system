@@ -321,7 +321,7 @@
                 </div>
                 <div>
                   <label for="empStation" class="block text-xs font-semibold text-slate-600 mb-1">Station</label>
-                  <select id="empStation" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></select>
+                  <select id="empStation" onchange="populateEmployeeShifts()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></select>
                 </div>
               </div>
               <div>
@@ -507,6 +507,7 @@
                       <th class="py-2.5 pr-3">Name</th>
                       <th class="py-2.5 px-3">Hours</th>
                       <th class="py-2.5 px-3">Off Days</th>
+                      <th class="py-2.5 px-3">Stations</th>
                       <th class="py-2.5 pl-3">Actions</th>
                     </tr>
                   </thead>
@@ -517,7 +518,7 @@
 
             <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-3">
               <h3 class="text-lg font-bold text-slate-900">Bulk Assign Shift</h3>
-              <p class="text-xs text-slate-500">Assign a shift to everyone in a department, at a station, or both.</p>
+              <p class="text-xs text-slate-500">Assign a shift to everyone in a department, at a station, or both. Choose which shifts a station has in the Stations tab.</p>
               <div class="flex flex-wrap items-end gap-3">
                 <div>
                   <label class="block text-xs font-semibold text-slate-600 mb-1">Department</label>
@@ -573,6 +574,11 @@
                 <label for="stationAddress" class="block text-xs font-semibold text-slate-600 mb-1">Address / Notes</label>
                 <textarea id="stationAddress" rows="3" maxlength="500" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></textarea>
               </div>
+              <fieldset>
+                <legend class="block text-xs font-semibold text-slate-600 mb-1">Shifts at this station</legend>
+                <div id="stationShifts" class="flex flex-wrap gap-2"></div>
+                <p class="text-xs text-slate-500 mt-1">Choose one or more. If none are chosen, every shift is available.</p>
+              </fieldset>
               <label class="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
                 <input id="stationDefault" type="checkbox" class="rounded" />
                 Preselect for new employees
@@ -590,6 +596,7 @@
                     <tr>
                       <th class="py-2.5 pr-3">Code</th>
                       <th class="py-2.5 px-3">Station</th>
+                      <th class="py-2.5 px-3">Shifts</th>
                       <th class="py-2.5 px-3">Active Staff</th>
                       <th class="py-2.5 px-3">Status</th>
                       <th class="py-2.5 pl-3">Actions</th>
@@ -1202,7 +1209,49 @@
         <optgroup label="From station">${sortedStations().map(s => `<option value="stn:${escapeHtml(s.id)}">${escapeHtml(s.name)} (${escapeHtml(s.code)})</option>`).join('')}</optgroup>`);
     }
 
+    // The shifts a station has. None chosen, or no station, means every shift.
+    function stationShifts(stationId) {
+      const ids = getStationById(stationId)?.shiftIds || [];
+      const shifts = state.shifts.filter(s => ids.includes(s.id));
+      return shifts.length ? shifts : state.shifts;
+    }
+
+    // The given shift if the station has it, otherwise the station's default or first shift
+    function shiftAtStation(stationId, shiftId) {
+      const shifts = stationShifts(stationId);
+      return (shifts.find(s => s.id === shiftId) || shifts.find(s => s.isDefault) || shifts[0])?.id || '';
+    }
+
+    // Added to a confirmation when moving or changing a station also changes people's shifts
+    function shiftChangeNote(count) {
+      return count ? ` ${count} of them will change shift, because theirs is not available there.` : '';
+    }
+
+    function shiftOptions(shifts) {
+      return shifts.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} (${escapeHtml(s.start)}-${escapeHtml(s.end)})</option>`).join('');
+    }
+
+    // Offers only the shifts of the station chosen in the employee form
+    function populateEmployeeShifts(selected = document.getElementById('empShift').value) {
+      const stationId = document.getElementById('empStation').value;
+      const select = document.getElementById('empShift');
+      select.innerHTML = shiftOptions(stationShifts(stationId));
+      select.value = shiftAtStation(stationId, selected);
+    }
+
+    function chosenStationShifts() {
+      return [...document.querySelectorAll('#stationShifts input:checked')].map(input => input.value);
+    }
+
+    function renderStationShiftChoices(selected = chosenStationShifts()) {
+      document.getElementById('stationShifts').innerHTML = state.shifts.map(s => `
+        <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-100 text-xs text-slate-700 cursor-pointer">
+          <input type="checkbox" value="${escapeHtml(s.id)}" ${selected.includes(s.id) ? 'checked' : ''} /> ${escapeHtml(s.name)} (${escapeHtml(s.start)}-${escapeHtml(s.end)})
+        </label>`).join('');
+    }
+
     function resetStationForm() {
+      renderStationShiftChoices([]);
       ['stationEditId', 'stationCode', 'stationName', 'stationCity', 'stationAddress'].forEach(id => { document.getElementById(id).value = ''; });
       document.getElementById('stationStatus').value = 'Active';
       document.getElementById('stationDefault').checked = false;
@@ -1219,6 +1268,7 @@
       document.getElementById('stationAddress').value = station.address || '';
       document.getElementById('stationStatus').value = station.status;
       document.getElementById('stationDefault').checked = Boolean(station.isDefault);
+      renderStationShiftChoices(station.shiftIds || []);
       document.getElementById('stationFormTitle').textContent = 'Edit Station';
       document.getElementById('stationCode').focus();
     }
@@ -1234,6 +1284,7 @@
         city: value('stationCity'),
         address: value('stationAddress'),
         status: value('stationStatus'),
+        shiftIds: chosenStationShifts(),
         isDefault: document.getElementById('stationDefault').checked
       };
       if (!data.code || !data.name) return showToast('Enter a code and a name', true);
@@ -1244,9 +1295,14 @@
       if (data.isDefault && data.status !== 'Active') return showToast('An inactive station cannot be preselected', true);
       if (id && !getStationById(id)) return showToast('This station was deleted by someone else', true);
 
+      const displaced = id && data.shiftIds.length
+        ? state.employees.filter(e => e.stationId === id && !data.shiftIds.includes(e.shiftId)) : [];
+      if (displaced.length && !confirm(`${displaced.length} employee(s) at ${data.name} are on a shift you did not choose. Save, and move them to one of its shifts?`)) return;
+
       if (data.isDefault) state.stations.forEach(s => { s.isDefault = false; });
       if (id) state.stations = state.stations.map(s => (s.id === id ? { ...s, ...data } : s));
       else state.stations.push({ id: 'STN-' + Date.now(), ...data });
+      displaced.forEach(e => { e.shiftId = shiftAtStation(id, e.shiftId); });
       saveState();
       resetStationForm();
       populateStationSelects();
@@ -1275,7 +1331,7 @@
     function renderStationsTable() {
       const body = document.getElementById('stationsTableBody');
       if (!state.stations.length) {
-        body.innerHTML = '<tr><td colspan="5" class="py-8 text-center text-slate-400">No stations yet. Add the first one.</td></tr>';
+        body.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400">No stations yet. Add the first one.</td></tr>';
         return;
       }
       body.innerHTML = sortedStations().map(s => {
@@ -1289,6 +1345,7 @@
               ${s.isDefault ? '<span class="ml-1 text-xs px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">Default</span>' : ''}
               ${details ? `<div class="text-xs text-slate-500 break-words">${escapeHtml(details)}</div>` : ''}
             </td>
+            <td class="py-2.5 px-3 text-xs text-slate-600">${s.shiftIds?.length ? stationShifts(s.id).map(x => escapeHtml(x.name)).join(', ') : 'All'}</td>
             <td class="py-2.5 px-3 text-slate-600">${staff.filter(e => e.status === 'Active').length} of ${staff.length}</td>
             <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold ${s.status === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-700'}">${escapeHtml(s.status)}</span></td>
             <td class="py-2.5 pl-3 text-xs space-x-1 whitespace-nowrap">
@@ -1311,8 +1368,12 @@
       };
       const staff = state.employees.filter(e => inGroup(e) && e.stationId !== to);
       if (!staff.length) return showToast('Nobody to move', true);
-      if (!confirm(`Move ${staff.length} employee(s) to ${stationName(to)}?`)) return;
-      staff.forEach(e => { e.stationId = to; });
+      const changing = staff.filter(e => shiftAtStation(to, e.shiftId) !== e.shiftId).length;
+      if (!confirm(`Move ${staff.length} employee(s) to ${stationName(to)}?${shiftChangeNote(changing)}`)) return;
+      staff.forEach(e => {
+        e.stationId = to;
+        e.shiftId = shiftAtStation(to, e.shiftId);
+      });
       saveState();
       populateStationSelects();
       renderStationsTable();
@@ -1644,6 +1705,7 @@
       document.getElementById('empDesignation').value = '';
       populateStationSelects();
       document.getElementById('empStation').value = state.stations.find(s => s.isDefault && s.status === 'Active')?.id || '';
+      populateEmployeeShifts('');
       document.getElementById('empPhotoInput').value = '';
       state.pendingPhoto = '';
       document.getElementById('empPhotoPreview').src = 'https://placehold.co/64x64/e2e8f0/475569?text=EMP';
@@ -1696,9 +1758,9 @@
       document.getElementById('empJoining').value = emp.joiningDate || '';
       document.getElementById('empDepartment').value = emp.department;
       document.getElementById('empDesignation').value = emp.designation;
-      document.getElementById('empShift').value = emp.shiftId || (state.shifts[0]?.id || '');
       populateStationSelects();
       document.getElementById('empStation').value = getStationById(emp.stationId) ? emp.stationId : '';
+      populateEmployeeShifts(emp.shiftId);
       state.pendingPhoto = emp.photo || '';
       document.getElementById('empPhotoPreview').src = safePhotoSource(emp.photo, emp.code);
     }
@@ -1789,7 +1851,7 @@
             designation: idx('designation') >= 0 ? cols[idx('designation')] || 'Staff' : 'Staff',
             joiningDate: idx('joining_date') >= 0 ? cols[idx('joining_date')] || getTodayISO() : getTodayISO(),
             status: idx('status') >= 0 && /inactive/i.test(cols[idx('status')]) ? 'Inactive' : 'Active',
-            shiftId: defaultShiftId,
+            shiftId: shiftAtStation(station?.id, defaultShiftId),
             stationId: station ? station.id : '',
             photo: ''
           });
@@ -1929,9 +1991,9 @@
     }
 
     function populateShiftSelects() {
-      const opts = state.shifts.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} (${escapeHtml(s.start)}-${escapeHtml(s.end)})</option>`).join('');
-      setOptions('empShift', opts);
-      setOptions('bulkShiftSelect', opts);
+      populateEmployeeShifts();
+      renderStationShiftChoices();
+      setOptions('bulkShiftSelect', shiftOptions(state.shifts));
     }
 
     function populateDepartmentFilter() {
@@ -1986,8 +2048,16 @@
       if (cloudIsLoading()) return;
       if (state.shifts.length <= 1) return showToast('At least one shift is required', true);
       const fallbackId = state.shifts.find(s => s.id !== id && s.isDefault)?.id || state.shifts.find(s => s.id !== id)?.id;
-      state.employees.forEach(e => { if (e.shiftId === id) e.shiftId = fallbackId; });
+      const shift = state.shifts.find(s => s.id === id);
+      const staff = state.employees.filter(e => e.shiftId === id);
+      if (!shift || !confirm(`Delete ${shift.name}?${staff.length ? ` ${staff.length} employee(s) on it will move to another shift.` : ''}`)) return;
+      state.stations.forEach(s => {
+        if (!s.shiftIds?.includes(id)) return;
+        s.shiftIds = s.shiftIds.filter(x => x !== id);
+        if (!s.shiftIds.length) s.shiftIds = [fallbackId]; // an empty list would mean every shift
+      });
       state.shifts = state.shifts.filter(s => s.id !== id);
+      staff.forEach(e => { e.shiftId = shiftAtStation(e.stationId, fallbackId); });
       saveState();
       populateShiftSelects();
       renderShiftsTable();
@@ -2000,6 +2070,7 @@
           <td class="py-2.5 pr-3 font-medium text-slate-900">${escapeHtml(s.name)} ${s.isDefault ? '<span class="ml-1 text-xs px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">Default</span>' : ''}</td>
           <td class="py-2.5 px-3 font-mono text-xs">${escapeHtml(s.start)} - ${escapeHtml(s.end)} (Grace ${escapeHtml(s.grace)})</td>
           <td class="py-2.5 px-3 text-xs text-slate-600">${(s.offDays || []).map(d => days[d]).join(', ') || 'None'}</td>
+          <td class="py-2.5 px-3 text-xs text-slate-600">${sortedStations().filter(x => stationShifts(x.id).includes(s)).map(x => escapeHtml(x.name)).join(', ') || '—'}</td>
           <td class="py-2.5 pl-3 text-xs space-x-1">
             <button type="button" data-action="edit" data-id="${escapeHtml(s.id)}" class="px-2 py-1 rounded bg-slate-100 font-semibold">Edit</button>
             <button type="button" data-action="delete" data-id="${escapeHtml(s.id)}" class="px-2 py-1 rounded bg-rose-50 text-rose-700 font-semibold">Delete</button>
@@ -2014,9 +2085,13 @@
       const station = document.getElementById('bulkStationSelect').value;
       const shiftId = document.getElementById('bulkShiftSelect').value;
       if (!shiftId) return;
-      const staff = state.employees.filter(e => (!dept || e.department === dept) && stationMatches(e.stationId, station));
-      if (!staff.length) return showToast('No employees match', true);
-      if (!confirm(`Assign ${getShiftById(shiftId).name} to ${staff.length} employee(s)?`)) return;
+      const matching = state.employees.filter(e => (!dept || e.department === dept) && stationMatches(e.stationId, station));
+      if (!matching.length) return showToast('No employees match', true);
+      const staff = matching.filter(e => stationShifts(e.stationId).some(s => s.id === shiftId));
+      const name = getShiftById(shiftId).name;
+      if (!staff.length) return showToast(`${name} is not available at their station. Add it in the Stations tab first.`, true);
+      const skipped = matching.length - staff.length;
+      if (!confirm(`Assign ${name} to ${staff.length} employee(s)?${skipped ? ` ${skipped} will be skipped, because their station does not have this shift.` : ''}`)) return;
       staff.forEach(e => { e.shiftId = shiftId; });
       saveState();
       showToast(`Assigned shift to ${staff.length} employee(s)`);
