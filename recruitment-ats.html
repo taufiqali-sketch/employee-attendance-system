@@ -1896,7 +1896,7 @@
         document.getElementById('editLastOrganization').value = c.lastOrganization || '';
         document.getElementById('editLastDesignation').value = c.lastDesignation || '';
         document.getElementById('editNoticePeriod').value = c.noticePeriod || '';
-        document.getElementById('drawerExtractedStatus').textContent = c.cvFile?.textPreview
+        document.getElementById('drawerExtractedStatus').textContent = c.cvFile?.path && c.cvFile.textPreview
           ? `Readable CV text available (${c.cvFile.name}).`
           : 'Read from the CV when it is uploaded.';
         document.getElementById('editOfferDate').value = c.offerDate || '';
@@ -1947,7 +1947,9 @@
       // Fills either preview (viewer or drawer) with the stored file, falling back to its text
       async function showCvFile(c, { dlLink, frame, img, pre, notice }, isCurrent) {
         let file = null;
-        let problem = c.cvFile?.path ? '' : 'No CV file is stored for this candidate. Open the candidate and attach it.';
+        // Without a stored file, any saved text came from the old reader and is unreadable
+        const text = c.cvFile?.path ? c.cvFile.textPreview : '';
+        let problem = `This CV was not stored when it was first uploaded. Upload ${c.cvFile?.name ? `"${c.cvFile.name}"` : 'it'} again for this position, or attach it in Review.`;
         try {
           file = await loadCvFile(c);
         } catch (err) {
@@ -1972,11 +1974,11 @@
             return;
           }
         }
-        if (c.cvFile?.textPreview) {
-          pre.textContent = c.cvFile.textPreview;
+        if (text) {
+          pre.textContent = text;
           pre.classList.remove('hidden');
         }
-        if (!c.cvFile?.textPreview || !file) {
+        if (!text || !file) {
           notice.textContent = problem;
           notice.classList.remove('hidden');
         }
