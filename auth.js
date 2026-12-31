@@ -74,13 +74,6 @@ window.AMSAuth = (() => {
     return describe(data.session); // offline: the database still enforces the role
   }
 
-  // Accounts start without a role, so they can do nothing until an admin approves them
-  async function signUp(email, password) {
-    const { data, error } = await (await client()).auth.signUp({ email, password });
-    if (error) throw error;
-    if (data.session) await signOut();
-  }
-
   // Admin only; the server function checks the caller
   async function manageUsers(action, details = {}) {
     const { data, error } = await (await client()).functions.invoke('manage-users', { body: { action, ...details } });
@@ -95,7 +88,7 @@ window.AMSAuth = (() => {
     const user = describe(data.session);
     if (!user.role) {
       await signOut();
-      throw new Error('Your account is waiting for an admin to approve it.');
+      throw new Error('This account has no role yet. Ask your admin for access.');
     }
     return user;
   }
@@ -132,5 +125,5 @@ window.AMSAuth = (() => {
     }
   }
 
-  return { client, currentUser, signIn, signUp, signOut, manageUsers, onSignedOut, fetchRecords };
+  return { client, currentUser, signIn, signOut, manageUsers, onSignedOut, fetchRecords };
 })();

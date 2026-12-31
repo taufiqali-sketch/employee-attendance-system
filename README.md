@@ -11,7 +11,7 @@ The URL will be `https://taufiqali-sketch.github.io/employee-attendance-system/`
 The pages use the Supabase project `vufwhzisiuutlwzwpqat`. Only the publishable key belongs in the browser code. Never put a secret or `service_role` key in HTML or this repository.
 
 1. Deploy the `manage-users` function from `supabase/functions/manage-users`.
-2. In Supabase, open **Authentication > Sign In / Providers > Email** and turn off **Confirm email**. Supabase's built-in email only reaches the project's own team; an admin approves accounts instead. Leave it on if you set up custom SMTP.
+2. In Supabase, open **Authentication > Sign In / Providers > Email** and turn off **Allow new users to sign up**. The pages have no sign-up form, but the sign-up API stays open until this is off. Admins can still add users.
 3. Create the first account under **Authentication > Users > Add user**, then make it an admin in the SQL Editor:
 
    ```sql
@@ -24,7 +24,7 @@ The pages use the Supabase project `vufwhzisiuutlwzwpqat`. Only the publishable 
 
 ## Accounts and roles
 
-Anyone can create an account, but it can do nothing until an admin gives it a role in the **Users** tab.
+Admins add accounts and assign roles in the **Users** tab. An account without a role can do nothing.
 
 | Role | Access |
 |---|---|

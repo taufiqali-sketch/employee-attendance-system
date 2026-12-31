@@ -57,8 +57,8 @@
     <section id="loginView" class="max-w-md mx-auto bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
       <div class="text-center mb-6">
         <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 mb-3">Role-Based Access</span>
-        <h2 id="loginTitle" class="text-2xl font-bold text-slate-900">Sign In</h2>
-        <p id="loginHint" class="text-sm text-slate-500 mt-1">Use your work email and password</p>
+        <h2 class="text-2xl font-bold text-slate-900">Sign In</h2>
+        <p class="text-sm text-slate-500 mt-1">Use the account your admin gave you</p>
       </div>
 
       <form onsubmit="handleLogin(event)" class="space-y-4">
@@ -76,10 +76,6 @@
         <button id="loginSubmit" type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-semibold text-sm shadow-sm transition">Sign In</button>
         <p id="loginMessage" role="status" class="hidden text-sm text-center"></p>
       </form>
-      <p class="text-sm text-slate-500 text-center mt-5">
-        <span id="signUpPrompt">New here?</span>
-        <button id="signUpToggle" type="button" onclick="setSignUpMode(!signUpMode)" class="font-semibold text-indigo-600 hover:underline">Create an account</button>
-      </p>
     </section>
 
     <!-- Operator Kiosk View -->
@@ -502,7 +498,7 @@
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 class="text-lg font-bold text-slate-900">Users</h3>
-              <p class="text-xs text-slate-500 mt-0.5">New sign-ups can do nothing until you give them a role. Check that you know the person first.</p>
+              <p class="text-xs text-slate-500 mt-0.5">Accounts can do nothing until they have a role.</p>
             </div>
             <button type="button" onclick="openUserDialog()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">+ Add User</button>
           </div>
@@ -826,24 +822,6 @@
       queueCloudSync();
     }
 
-    let signUpMode = false;
-
-    function setSignUpMode(on) {
-      signUpMode = on;
-      const text = (id, value) => { document.getElementById(id).textContent = value; };
-      text('loginTitle', on ? 'Create Account' : 'Sign In');
-      text('loginHint', on ? 'An admin must approve your account before you can use it' : 'Use your work email and password');
-      text('loginSubmit', on ? 'Create Account' : 'Sign In');
-      text('signUpPrompt', on ? 'Already have an account?' : 'New here?');
-      text('signUpToggle', on ? 'Sign in' : 'Create an account');
-      const password = document.getElementById('loginPassword');
-      password.value = '';
-      password.autocomplete = on ? 'new-password' : 'current-password';
-      if (on) password.minLength = 8;
-      else password.removeAttribute('minlength');
-      showLoginMessage('');
-    }
-
     function showLoginMessage(message, isError = false) {
       const el = document.getElementById('loginMessage');
       el.textContent = message;
@@ -858,12 +836,6 @@
       button.disabled = true;
       try {
         const email = document.getElementById('loginEmail').value.trim();
-        if (signUpMode) {
-          await AMSAuth.signUp(email, password.value);
-          setSignUpMode(false);
-          showLoginMessage('Account created. You can sign in once an admin approves it.');
-          return;
-        }
         const user = await AMSAuth.signIn(email, password.value);
         password.value = '';
         await startSession(user);
@@ -1061,11 +1033,11 @@
         body.innerHTML = `<tr><td colspan="4" class="py-6 text-center text-rose-600">${escapeHtml(error.message)}</td></tr>`;
         return;
       }
-      // Accounts waiting for approval first
+      // Accounts without a role first
       users.sort((a, b) => Boolean(a.role) - Boolean(b.role) || a.email.localeCompare(b.email));
       body.innerHTML = users.map(u => {
         const isSelf = u.email === state.session.user;
-        const badge = u.disabled ? ['Disabled', 'bg-rose-100 text-rose-700'] : u.role ? null : ['Waiting for approval', 'bg-amber-100 text-amber-800'];
+        const badge = u.disabled ? ['Disabled', 'bg-rose-100 text-rose-700'] : u.role ? null : ['No role', 'bg-amber-100 text-amber-800'];
         const button = (action, label, color) => `<button type="button" data-user-action="${action}" data-id="${escapeHtml(u.id)}" class="text-xs font-semibold ${color} hover:underline">${label}</button>`;
         return `
           <tr>
