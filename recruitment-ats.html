@@ -550,6 +550,10 @@
               Re-extract from CV
             </button>
           </div>
+          <details id="candidateHistory" class="hidden rounded-xl bg-slate-50 border border-slate-200 p-3">
+            <summary id="candidateHistoryTitle" class="cursor-pointer text-xs font-semibold text-slate-700"></summary>
+            <div id="candidateHistoryList" class="mt-3 space-y-2"></div>
+          </details>
         </div>
 
         <!-- Offer & Joining Dates -->
@@ -735,8 +739,10 @@
         return String(name).split('.').pop().toLowerCase();
       }
 
-      function cvPath(json) {
-        return json ? JSON.parse(json).cvFile?.path || '' : '';
+      // Every stored file of a candidate: the current CV and those of earlier versions
+      function cvPaths(json) {
+        const record = json ? JSON.parse(json) : {};
+        return [record.cvFile, ...(record.history || []).map((version) => version.cvFile)].map((file) => file?.path).filter(Boolean);
       }
 
       function cvProblem(file) {
@@ -792,7 +798,7 @@
             if (deleted.length) {
               const { error } = await client.from('ams_records').delete().eq('kind', kind).in('id', deleted);
               if (error) throw error;
-              removedFiles.push(...deleted.map((id) => cvPath(snapshot.get(id))));
+              removedFiles.push(...deleted.flatMap((id) => cvPaths(snapshot.get(id))));
               deleted.forEach((id) => snapshot.delete(id));
             }
             if (changed.length) {
@@ -800,13 +806,13 @@
               const { error } = await client.from('ams_records').upsert(rows, { onConflict: 'kind,id' });
               if (error) throw error;
               changed.forEach(({ id, json }) => {
-                const oldPath = cvPath(snapshot.get(id));
-                if (oldPath !== cvPath(json)) removedFiles.push(oldPath);
+                const kept = cvPaths(json);
+                removedFiles.push(...cvPaths(snapshot.get(id)).filter((path) => !kept.includes(path)));
                 snapshot.set(id, json);
               });
             }
           }
-          await removeCvFiles(removedFiles.filter(Boolean));
+          await removeCvFiles(removedFiles);
           if (cloudSyncFailed) {
             cloudSyncFailed = false;
             setCloudStatus('Cloud connected — all changes saved', true);
@@ -1456,12 +1462,58 @@
       };
       const DETAIL_FIELDS = ['contact', 'email', 'education', 'age', 'totalExperience', 'lastOrganization', 'lastDesignation', 'noticePeriod'];
 
-      // Earlier uploads filled phone and education with stray file data; anything else is kept
-      function keepOldDetail(field, candidate) {
-        const value = candidate[field] || '';
-        if (field === 'contact') return CVReader.findPhone(value);
-        if (field === 'education' && !candidate.cvFile?.path) return CVReader.findEducation(value) ? value : '';
-        return value;
+      const DETAIL_LABELS = {
+        name: 'Name', contact: 'Phone', email: 'Email', education: 'Education', age: 'Age', totalExperience: 'Experience',
+        lastOrganization: 'Last organization', lastDesignation: 'Last designation', noticePeriod: 'Notice period'
+      };
+      const CV_FIELDS = ['name', ...DETAIL_FIELDS];
+      const MAX_VERSIONS = 10;
+
+      // What the last CV filled in, so that later changes by people can be recognised.
+      // Candidates from before this was recorded are compared with their CV's text and file name instead.
+      function wasEdited(field, candidate) {
+        const value = String(candidate[field] || '').trim();
+        if (candidate.cvDetails) return value !== String(candidate.cvDetails[field] || '').trim();
+        if (!value) return false;
+        const file = candidate.cvFile || {};
+        const text = file.textPreview || '';
+        const flat = (part) => part.toLowerCase().replace(/\s+/g, ' ');
+        const positionTitles = state.data.positions.map((p) => p.title);
+        if (sameText(value, CVReader.findDetails(text, { filename: file.name, positionTitles })[field])) return false;
+        if (field === 'name') {
+          const letters = (part) => String(part || '').toLowerCase().replace(/\b(?:cv|resume|final|updated|latest|v\d+|copy)\b/g, '').replace(/[^\p{L}\d]/gu, '');
+          return letters(value) !== letters(String(file.name || '').replace(/\.[^.]+$/, '').replace(/_/g, ' ')) && !sameText(value, CVReader.nameFromFilename(file.name, positionTitles));
+        }
+        if (field === 'contact' && !CVReader.findPhone(value)) return false; // file data the old reader took for a number
+        if (field === 'education' && /[<>{}$;\\[\]^%|~`]/.test(value)) return false;
+        return !flat(text).includes(flat(value));
+      }
+
+      // Combines a new CV with a candidate: people's own changes stay, the rest follows the CV.
+      // Gaps in the CV never erase anything, except numbers and text that were misread from a file.
+      function mergeCv(candidate, found, cvFile, chosenName) {
+        const old = candidate.cvFile || {};
+        const merged = { ...candidate, cvFile, cvDetails: {} };
+        for (const field of DETAIL_FIELDS) {
+          const edited = wasEdited(field, candidate);
+          let current = candidate[field] || '';
+          if (!edited && field === 'contact') current = CVReader.findPhone(current);
+          if (!edited && field === 'education' && !old.path) current = CVReader.findEducation(current) && !/[<>{}$;\\[\]^%|~`]/.test(current) ? current : '';
+          merged[field] = edited ? candidate[field] || '' : found[field] || current;
+          merged.cvDetails[field] = found[field] || (edited ? '' : current);
+        }
+        merged.phone = merged.contact;
+        merged.name = chosenName;
+        merged.cvDetails.name = found.name;
+        const sameCv = old.path && old.name === cvFile.name && old.sizeKB === cvFile.sizeKB && old.textPreview === cvFile.textPreview;
+        if (!sameCv && (old.name || old.path)) {
+          merged.history = [{
+            savedAt: new Date().toISOString(),
+            ...Object.fromEntries(CV_FIELDS.map((field) => [field, candidate[field] || ''])),
+            cvFile: { name: old.name || '', sizeKB: old.sizeKB || 0, path: old.path || '' }
+          }, ...(candidate.history || [])].slice(0, MAX_VERSIONS);
+        }
+        return normalizeCandidate(merged);
       }
 
       function readCv(file) {
@@ -1503,12 +1555,15 @@
 
       // A candidate already in the list who seems to be the same person as this CV
       function findMatch(item, positionId) {
-        const details = { ...item.extractedProfile };
+        const details = item.extractedProfile;
+        const typed = item.typedName ?? item.extractedName;
         const described = state.data.candidates.map((c) => {
-          const sameFileNoCopy = !c.cvFile?.path && sameText(c.cvFile?.name, item.name);
-          const certain = sameFileNoCopy || samePerson(details, c);
-          const likely = item.extractedName.includes(' ') && sameText(c.name, item.extractedName);
-          return { candidate: c, certain, rank: (certain ? 2 : likely ? 1 : 0) + (c.positionId === positionId ? 0.5 : 0) };
+          // Someone may have changed the email or phone since, so earlier ones count too
+          const known = [c, c.cvDetails, ...(c.history || [])].filter(Boolean);
+          const sameName = typed.includes(' ') && known.some((version) => sameText(version.name, typed));
+          const sameFile = sameText(c.cvFile?.name, item.name);
+          const certain = (sameFile && (!c.cvFile.path || sameName)) || known.some((version) => samePerson(details, version));
+          return { candidate: c, certain, rank: (certain ? 2 : sameName ? 1 : 0) + (c.positionId === positionId ? 0.5 : 0) };
         }).filter((m) => m.rank >= 1).sort((a, b) => b.rank - a.rank);
         return described[0] || null;
       }
@@ -1521,11 +1576,30 @@
         return { match, canUpdate, action };
       }
 
+      // The name that will be saved: typed here, else one corrected in Review, else the CV's
+      function stagedName(item, positionId) {
+        if (item.typedName !== undefined) return item.typedName;
+        const { match, action } = stagedAction(item, positionId);
+        return action === 'update' && wasEdited('name', match.candidate) ? match.candidate.name : item.extractedName;
+      }
+
+      function describeUpdate(item, candidate) {
+        const list = (fields) => fields.map((field) => DETAIL_LABELS[field]).join(', ');
+        const edited = DETAIL_FIELDS.filter((field) => wasEdited(field, candidate));
+        const changes = DETAIL_FIELDS.filter((field) => !edited.includes(field) && item.extractedProfile[field] && item.extractedProfile[field] !== candidate[field]);
+        return [
+          changes.length ? `Will fill in: ${list(changes)}.` : 'No details to fill in.',
+          edited.length ? `Keeps your changes: ${list(edited)}.` : '',
+          'The earlier version is kept in Review.'
+        ].filter(Boolean).join(' ');
+      }
+
       function renderStagedList(container, items, positionId, rerender) {
         container.classList.toggle('hidden', !items.length);
         container.innerHTML = items.map((item, idx) => {
           const ep = item.extractedProfile;
           const { match, canUpdate, action } = stagedAction(item, positionId);
+          const name = stagedName(item, positionId);
           const twin = items.findIndex((other, i) => i < idx && (samePerson(other.extractedProfile, ep)
             || (other.textPreview.length > 100 && other.textPreview === item.textPreview)));
           const badges = [
@@ -1539,7 +1613,7 @@
                 <span class="truncate text-slate-500" title="${escapeHtml(item.name)}">${escapeHtml(item.name)} (${item.sizeKB} KB)</span>
                 <button type="button" data-remove-staged="${idx}" class="text-rose-600 hover:underline font-semibold shrink-0">Remove</button>
               </div>
-              <input type="text" data-staged-name="${idx}" aria-label="Candidate name for ${escapeHtml(item.name)}" value="${escapeHtml(item.extractedName)}" maxlength="100" placeholder="Name not found, type it here" class="w-full rounded-lg border ${item.extractedName ? 'border-slate-200' : 'border-amber-400'} bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-900" />
+              <input type="text" data-staged-name="${idx}" aria-label="Candidate name for ${escapeHtml(item.name)}" value="${escapeHtml(name)}" maxlength="100" placeholder="Name not found, type it here" class="w-full rounded-lg border ${name ? 'border-slate-200' : 'border-amber-400'} bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-900" />
               ${badges.length ? `<div class="flex flex-wrap gap-1">${badges.map(([label, value]) => `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-medium break-all">${label}: ${escapeHtml(value)}</span>`).join('')}</div>` : ''}
               ${item.problem ? warning(`${item.problem} The file will be saved, but add the details yourself.`) : ''}
               ${twin >= 0 ? warning(`Looks like the same person as ${items[twin].name} in this list. Remove one of them.`) : ''}
@@ -1548,7 +1622,8 @@
                 <select data-staged-action="${idx}" aria-label="What to do with ${escapeHtml(item.name)}" class="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5">
                   <option value="update" ${action === 'update' ? 'selected' : ''}>Update the existing candidate with this CV</option>
                   <option value="add" ${action === 'add' ? 'selected' : ''}>Add as a new candidate</option>
-                </select>` : ''}
+                </select>
+                ${action === 'update' ? `<p class="text-slate-600">${escapeHtml(describeUpdate(item, match.candidate))}</p>` : ''}` : ''}
             </div>`;
         }).join('');
 
@@ -1558,17 +1633,18 @@
           rerender();
         }));
         container.querySelectorAll('[data-staged-name]').forEach((input) => {
-          input.addEventListener('input', () => { items[Number(input.getAttribute('data-staged-name'))].extractedName = input.value; });
+          input.addEventListener('input', () => { items[Number(input.getAttribute('data-staged-name'))].typedName = input.value; });
           input.addEventListener('change', rerender);
         });
         container.querySelectorAll('[data-staged-action]').forEach((select) => select.addEventListener('change', () => {
           items[Number(select.getAttribute('data-staged-action'))].action = select.value;
+          rerender();
         }));
       }
 
       // Uploads each file, then adds or updates its candidate. Returns the items that failed so they can be retried.
       async function saveStagedCvs(form, items, { positionId, source, notes }) {
-        const unnamed = items.findIndex((item) => !item.extractedName.trim());
+        const unnamed = items.findIndex((item) => !stagedName(item, positionId).trim());
         if (unnamed >= 0) {
           showToast(`Enter a name for ${items[unnamed].name}.`, 'error');
           form.querySelector(`[data-staged-name="${unnamed}"]`)?.focus();
@@ -1581,12 +1657,12 @@
         // Decided before saving, so two CVs in one batch are never merged without being shown
         const plan = items.map((item) => {
           const { match, action } = stagedAction(item, positionId);
-          return action === 'update' ? match.candidate.id : null;
+          return { updateId: action === 'update' ? match.candidate.id : null, name: stagedName(item, positionId).trim() };
         });
         button.disabled = true;
         for (const [i, item] of items.entries()) {
           button.textContent = `Uploading ${i + 1} of ${items.length}…`;
-          const candId = plan[i] || `cand-${Date.now()}-${i}`;
+          const candId = plan[i].updateId || `cand-${Date.now()}-${i}`;
           let path;
           try {
             path = await uploadCv(candId, item.file);
@@ -1598,19 +1674,16 @@
           sessionFiles.set(candId, { path, url: item.url, name: item.name, mimeType: item.mimeType });
           const cvFile = { name: item.name, sizeKB: item.sizeKB, mimeType: item.mimeType, textPreview: item.textPreview, path };
           const found = item.extractedProfile;
-          const existing = state.data.candidates.findIndex((c) => c.id === plan[i]);
+          const existing = state.data.candidates.findIndex((c) => c.id === plan[i].updateId);
           if (existing >= 0) {
-            const old = state.data.candidates[existing];
-            const updated = { ...old, name: item.extractedName.trim(), cvFile };
-            for (const field of DETAIL_FIELDS) updated[field] = found[field] || keepOldDetail(field, old);
-            updated.phone = updated.contact;
-            state.data.candidates[existing] = normalizeCandidate(updated);
+            state.data.candidates[existing] = mergeCv(state.data.candidates[existing], found, cvFile, plan[i].name);
           } else {
             state.data.candidates.unshift(normalizeCandidate({
               ...Object.fromEntries(DETAIL_FIELDS.map((field) => [field, found[field]])),
               id: candId,
               positionId,
-              name: item.extractedName.trim(),
+              name: plan[i].name,
+              cvDetails: Object.fromEntries(CV_FIELDS.map((field) => [field, found[field] || ''])),
               phone: found.contact,
               source,
               notes,
@@ -1831,6 +1904,7 @@
         document.getElementById('editNotes').value = c.notes || '';
 
         renderDrawerCvPreview(c);
+        renderCandidateHistory(c);
 
         const drawer = document.getElementById('candidateDrawer');
         drawer.classList.remove('hidden');
@@ -1926,16 +2000,67 @@
         const { text, details, problem } = await readCv(file);
         const cand = state.data.candidates.find((x) => x.id === id);
         if (!cand) return removeCvFiles([path]); // deleted while the file was uploading
-        for (const field of DETAIL_FIELDS) cand[field] = keepOldDetail(field, cand) || details[field];
-        cand.phone = cand.contact;
-        cand.cvFile = { name: file.name, sizeKB: Math.max(1, Math.round(file.size / 1024)), mimeType: CV_TYPES[cvExtension(file.name)], textPreview: text.slice(0, 8000), path };
+        const before = { ...cand };
+        const cvFile = { name: file.name, sizeKB: Math.max(1, Math.round(file.size / 1024)), mimeType: CV_TYPES[cvExtension(file.name)], textPreview: text.slice(0, 8000), path };
+        const merged = mergeCv(cand, details, cvFile, wasEdited('name', cand) || !details.name ? cand.name : details.name);
+        state.data.candidates = state.data.candidates.map((x) => (x.id === id ? merged : x));
         saveState();
         renderAll();
         showToast('CV attached.', 'success');
         if (document.getElementById('editCandId').value !== id) return;
-        for (const field of DETAIL_FIELDS) document.getElementById(DETAIL_INPUTS[field]).value = cand[field] || '';
-        document.getElementById('drawerExtractedStatus').textContent = problem || `Empty details filled in from ${file.name}.`;
-        renderDrawerCvPreview(cand);
+        for (const field of CV_FIELDS) {
+          const input = document.getElementById(DETAIL_INPUTS[field]);
+          // Leave anything typed but not saved yet
+          if (input.value.trim() === String(before[field] || '').trim()) input.value = merged[field] || '';
+        }
+        renderCandidateHistory(merged);
+        document.getElementById('drawerExtractedStatus').textContent = problem || `Details filled in from ${file.name}. Your own changes were kept.`;
+        renderDrawerCvPreview(merged);
+      });
+
+      function renderCandidateHistory(c) {
+        const box = document.getElementById('candidateHistory');
+        const versions = c.history || [];
+        box.classList.toggle('hidden', !versions.length);
+        document.getElementById('candidateHistoryTitle').textContent = `Earlier versions (${versions.length})`;
+        document.getElementById('candidateHistoryList').innerHTML = versions.map((version, idx) => {
+          const different = CV_FIELDS.filter((field) => version[field] && version[field] !== c[field]);
+          return `
+            <div class="p-3 rounded-xl border border-slate-200 text-xs space-y-1.5">
+              <div class="font-semibold text-slate-800 break-words">${escapeHtml(version.cvFile?.name || 'No CV')}</div>
+              <div class="text-slate-500">Replaced on ${escapeHtml(new Date(version.savedAt).toLocaleString())}</div>
+              ${different.map((field) => `<div class="text-slate-600 break-words">${DETAIL_LABELS[field]}: ${escapeHtml(version[field])}</div>`).join('') || '<div class="text-slate-500">Same details as now.</div>'}
+              <div class="flex flex-wrap gap-2 pt-1">
+                ${version.cvFile?.path ? `<button type="button" data-version-cv="${idx}" class="px-2.5 py-1 rounded-lg font-semibold border border-slate-200 hover:bg-slate-50">Download CV</button>` : '<span class="text-slate-500">Its CV file was never stored.</span>'}
+                ${different.length ? `<button type="button" data-version-restore="${idx}" class="px-2.5 py-1 rounded-lg font-semibold border border-indigo-200 text-indigo-700 hover:bg-indigo-50">Use These Details</button>` : ''}
+              </div>
+            </div>`;
+        }).join('');
+      }
+
+      document.getElementById('candidateHistoryList').addEventListener('click', async (e) => {
+        const button = e.target.closest('button');
+        const cand = state.data.candidates.find((x) => x.id === document.getElementById('editCandId').value);
+        if (!button || !cand) return;
+        if (button.dataset.versionRestore) {
+          const version = cand.history[Number(button.dataset.versionRestore)];
+          for (const field of CV_FIELDS) if (version[field]) document.getElementById(DETAIL_INPUTS[field]).value = version[field];
+          document.getElementById('drawerExtractedStatus').textContent = 'Earlier details filled in. Check them, then save.';
+          return;
+        }
+        const { path, name } = cand.history[Number(button.dataset.versionCv)].cvFile;
+        try {
+          if (!cloud) throw new Error('Not connected to the cloud.');
+          const { data, error } = await cloud.storage.from('cvs').download(path);
+          if (error) throw error;
+          const link = document.createElement('a');
+          link.href = URL.createObjectURL(data);
+          link.download = name;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        } catch (err) {
+          showToast(`Could not download the CV: ${err.message}`, 'error');
+        }
       });
 
       // Fills the form only; nothing is stored until Save Changes
