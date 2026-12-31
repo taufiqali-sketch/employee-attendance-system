@@ -50,4 +50,6 @@ When updating the site, run `schema.sql` and deploy `manage-users` before pushin
 
 ## CV files
 
+`cv-reader.js` reads the text of PDF, Word, RTF and TXT files in the browser and fills in the candidate's name and details. No CV is sent to another service. Scans and pictures have no text to read, so their details are typed in by hand. PDFs are read with [PDF.js](https://mozilla.github.io/pdf.js/) 6.5.438, kept in `lib/pdfjs`.
+
 CVs are stored in the private `cvs` bucket, up to 10 MB each. Deleting a candidate, or replacing their CV, deletes the stored file.

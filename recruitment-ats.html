@@ -63,6 +63,7 @@
     }
   </style>
   <script src="auth.js"></script>
+  <script src="cv-reader.js"></script>
 </head>
 <body class="invisible min-h-screen flex flex-col pin:h-screen pin:overflow-hidden">
   <!-- Toast / Message Box (replaces alert/confirm) -->
@@ -193,7 +194,7 @@
           <table class="cand-table w-full table-fixed text-left border-collapse">
             <thead class="sticky top-0 z-10">
               <tr class="bg-slate-50 text-slate-500 text-xs font-semibold shadow-[inset_0_-1px_0_#e2e8f0]">
-                <th class="py-3 px-3 w-[27%]">Candidate / Position</th>
+                <th class="py-3 px-3 w-[27%]">Candidate</th>
                 <th class="py-3 px-3 w-[17%]">Stage</th>
                 <th class="py-3 px-3 w-[16%]">Interview Panel</th>
                 <th class="py-3 px-3 w-[15%]">Decision &amp; Salary</th>
@@ -313,7 +314,7 @@
           <input id="bulkCvFileInput" type="file" accept=".pdf,.doc,.docx,.txt,image/*" multiple class="hidden" />
           <div class="text-2xl mb-1">📂</div>
           <p class="text-sm font-semibold text-indigo-700">Drop multiple CVs here or click to browse</p>
-          <p class="text-xs text-slate-500 mt-1">Auto name &amp; TXT profile extraction • PDF, Word, TXT or image, up to 10 MB each</p>
+          <p class="text-xs text-slate-500 mt-1">One file per candidate • PDF, Word, TXT or image, up to 10 MB each</p>
         </div>
 
         <div id="bulkStagedFilesList" class="space-y-2 hidden"></div>
@@ -364,7 +365,7 @@
           <input id="cvFileInput" type="file" accept=".pdf,.doc,.docx,.txt,image/*" multiple class="hidden" />
           <div class="text-2xl mb-1">📎</div>
           <p class="text-sm font-semibold text-indigo-700">Drop CVs here or click to browse</p>
-          <p class="text-xs text-slate-500 mt-1">Candidate names &amp; TXT profile fields are extracted automatically</p>
+          <p class="text-xs text-slate-500 mt-1">One file per candidate. Names and details are read from the CV, and you can correct names before saving.</p>
         </div>
 
         <div id="stagedFilesList" class="space-y-2 hidden"></div>
@@ -500,8 +501,16 @@
 
         <!-- Extracted / Editable CV Profile Details -->
         <div class="space-y-3">
-          <h4 class="text-sm font-bold text-slate-800 border-b border-slate-100 pb-1.5">Extracted / Editable CV Profile</h4>
+          <h4 class="text-sm font-bold text-slate-800 border-b border-slate-100 pb-1.5">Candidate Details</h4>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label for="editName" class="block text-xs font-semibold text-slate-700 mb-1">Name *</label>
+              <input id="editName" type="text" required maxlength="100" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label for="editEmail" class="block text-xs font-semibold text-slate-700 mb-1">Email</label>
+              <input id="editEmail" type="text" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+            </div>
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">Contact</label>
               <input id="editContact" type="text" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" placeholder="Phone / contact" />
@@ -536,7 +545,7 @@
             </div>
           </div>
           <div class="flex items-center justify-between pt-1">
-            <span id="drawerExtractedStatus" class="text-[11px] text-slate-500">Auto-extracted on CV upload when readable text is found.</span>
+            <span id="drawerExtractedStatus" class="text-[11px] text-slate-500">Read from the CV when it is uploaded.</span>
             <button type="button" id="reextractCvBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition">
               Re-extract from CV
             </button>
@@ -659,97 +668,6 @@
           joiningDate: c.joiningDate || '',
           cvFile: c.cvFile || { name: 'Uploaded_CV.pdf', sizeKB: 0, mimeType: 'application/pdf', textPreview: '' },
           createdAt: c.createdAt || new Date().toISOString().slice(0, 10)
-        };
-      }
-
-      function extractReadableTextFromBuffer(buffer, mimeType = '', filename = '') {
-        try {
-          const bytes = new Uint8Array(buffer);
-          const lowerName = String(filename || '').toLowerCase();
-          const latin = new TextDecoder('latin1').decode(bytes);
-
-          if (mimeType === 'application/pdf' || lowerName.endsWith('.pdf')) {
-            const chunks = [];
-            const parenMatches = latin.match(/\(([^()\\]{2,200})\)/g) || [];
-            parenMatches.forEach((m) => {
-              const cleaned = m.slice(1, -1).replace(/\\[nrt()\\]/g, ' ').replace(/[^\x20-\x7E]/g, ' ').trim();
-              if (cleaned.length >= 2) chunks.push(cleaned);
-            });
-            const tjMatches = latin.match(/\[(.*?)\]\s*TJ/gs) || [];
-            tjMatches.forEach((m) => {
-              const inner = (m.match(/\(([^()\\]{1,120})\)/g) || [])
-                .map((p) => p.slice(1, -1).replace(/[^\x20-\x7E]/g, ' '))
-                .join('');
-              if (inner.trim().length >= 2) chunks.push(inner.trim());
-            });
-            if (chunks.length) return chunks.join(' ').slice(0, 12000);
-          }
-
-          if (lowerName.endsWith('.docx') || mimeType.includes('wordprocessingml')) {
-            const xmlMatches = latin.match(/<w:t[^>]*>([^<]+)<\/w:t>/g) || [];
-            if (xmlMatches.length) {
-              return xmlMatches.map((t) => t.replace(/<[^>]+>/g, '')).join(' ').slice(0, 12000);
-            }
-          }
-
-          const runs = latin.match(/[\x20-\x7E]{4,}/g) || [];
-          return runs.join('\n').slice(0, 12000);
-        } catch {
-          return '';
-        }
-      }
-
-      function extractProfileFromCvText(text, filename = '', fallbackContact = '') {
-        const raw = String(text || '');
-        const clean = raw.replace(/\r\n/g, '\n').replace(/[ \t]+/g, ' ');
-        const lines = clean.split('\n').map((l) => l.trim()).filter(Boolean);
-
-        const emailMatch = clean.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
-        const phoneMatch = clean.match(/(?:\+?\d{1,3}[\s-]?)?(?:\(?\d{2,4}\)?[\s-]?)?\d{3,4}[\s-]?\d{3,4}/);
-        const contact = (phoneMatch ? phoneMatch[0].trim() : '') || fallbackContact || '';
-        const email = emailMatch ? emailMatch[0].trim() : '';
-
-        const matchLine = (patterns) => {
-          for (const pat of patterns) {
-            for (const line of lines) {
-              const m = line.match(pat);
-              if (m && m[1]) return m[1].trim().slice(0, 120);
-            }
-          }
-          return '';
-        };
-
-        const age = matchLine([
-          /\b(?:age|years?\s*old)\s*[:\-–]?\s*(\d{2})\b/i
-        ]);
-        const totalExperience = matchLine([
-          /\b(?:total\s*experience|experience|exp\.?)\s*[:\-–]\s*([^\n|]{2,40})/i,
-          /\b(\d+(?:\.\d+)?\+?\s*(?:years?|yrs?)(?:\s+of)?\s+(?:experience|exp\.?))\b/i
-        ]);
-        const education = matchLine([
-          /\b(?:education|qualification|degree|academic)\s*[:\-–]\s*([^\n|]{3,90})/i,
-          /\b((?:BS|B\.S\.|MS|M\.S\.|MBA|BBA|B\.Com|M\.Com|ACCA|CPA|PhD|Bachelors?|Masters?)[^\n|]{0,50})/i
-        ]);
-        const lastOrganization = matchLine([
-          /\b(?:last\s*organization|current\s*organization|company|employer|organization)\s*[:\-–]\s*([^\n|]{2,80})/i
-        ]);
-        const lastDesignation = matchLine([
-          /\b(?:last\s*designation|designation|current\s*role|job\s*title|title)\s*[:\-–]\s*([^\n|]{2,80})/i
-        ]);
-        const noticePeriod = matchLine([
-          /\b(?:notice\s*period|notice)\s*[:\-–]\s*([^\n|]{2,50})/i,
-          /\b(immediate(?:\s+joining)?|\d+\s*(?:days?|weeks?|months?)\s*notice)\b/i
-        ]);
-
-        return {
-          contact: contact || (filename ? '' : ''),
-          email,
-          age,
-          totalExperience,
-          education,
-          lastOrganization,
-          lastDesignation,
-          noticePeriod
         };
       }
 
@@ -1064,17 +982,6 @@
         return state.data.positions.find((p) => p.id === id);
       }
 
-      function extractNameFromFilename(filename) {
-        const base = String(filename || '').replace(/\.[^/.]+$/, '');
-        const cleaned = base
-          .replace(/[_-]+/g, ' ')
-          .replace(/\b(cv|resume|final|updated|latest|v\d+|copy)\b/gi, ' ')
-          .replace(/\s+/g, ' ')
-          .trim();
-        if (!cleaned) return 'Candidate';
-        return cleaned.replace(/\b\w/g, (ch) => ch.toUpperCase());
-      }
-
       function getFilteredAndSortedCandidates() {
         const q = state.search.trim().toLowerCase();
         const filtered = state.data.candidates.filter((c) => {
@@ -1307,7 +1214,7 @@
             <tr class="hover:bg-slate-50/80 transition align-top">
               <td class="py-3.5 px-3 break-words">
                 <div class="font-semibold text-slate-900">${escapeHtml(c.name)}</div>
-                <div class="text-xs font-medium text-indigo-700">${escapeHtml(pos ? pos.title : 'Unassigned')}</div>
+                ${state.selectedPositionId === 'ALL' ? `<div class="text-xs text-slate-500">Applied for: ${escapeHtml(pos ? pos.title : 'Unassigned')}</div>` : ''}
                 <div class="text-xs text-slate-500">${escapeHtml(c.contact || c.phone || '')}</div>
                 ${c.email ? `<div class="text-xs text-slate-500 truncate" title="${escapeHtml(c.email)}">${escapeHtml(c.email)}</div>` : ''}
                 <div class="text-[11px] text-slate-400">${escapeHtml(c.lastDesignation || '')}${c.lastOrganization ? ' @ ' + escapeHtml(c.lastOrganization) : ''}${c.totalExperience ? ' • ' + escapeHtml(c.totalExperience) : ''}</div>
@@ -1543,57 +1450,143 @@
         showToast('Position saved.', 'success');
       });
 
-      // Shared file staging reader
-      function readFilesForStaging(files, onDone) {
-        const problems = files.map(cvProblem).filter(Boolean);
-        problems.forEach((problem) => showToast(problem, 'error'));
-        const readPromises = files.filter((file) => !cvProblem(file)).map((file) => new Promise((resolve) => {
-          const sizeKB = Math.max(1, Math.round(file.size / 1024));
-          const extractedName = extractNameFromFilename(file.name);
-          const lowerName = file.name.toLowerCase();
-          const isText = file.type === 'text/plain' || lowerName.endsWith('.txt');
-          const url = URL.createObjectURL(file);
+      const DETAIL_INPUTS = {
+        name: 'editName', contact: 'editContact', email: 'editEmail', education: 'editEducation', age: 'editAge',
+        totalExperience: 'editTotalExperience', lastOrganization: 'editLastOrganization', lastDesignation: 'editLastDesignation', noticePeriod: 'editNoticePeriod'
+      };
+      const DETAIL_FIELDS = ['contact', 'email', 'education', 'age', 'totalExperience', 'lastOrganization', 'lastDesignation', 'noticePeriod'];
 
-          const finishWithText = (textPreview) => {
-            const extractedProfile = extractProfileFromCvText(textPreview, file.name);
-            resolve({
-              file,
-              url,
-              name: file.name,
-              sizeKB,
-              mimeType: file.type || 'application/octet-stream',
-              extractedName,
-              textPreview: String(textPreview || '').slice(0, 8000),
-              extractedProfile
-            });
-          };
-
-          if (isText) {
-            const reader = new FileReader();
-            reader.onload = () => finishWithText(String(reader.result || ''));
-            reader.onerror = () => finishWithText('');
-            reader.readAsText(file);
-          } else if (typeof file.arrayBuffer === 'function') {
-            file.arrayBuffer()
-              .then((buf) => finishWithText(extractReadableTextFromBuffer(buf, file.type, file.name)))
-              .catch(() => finishWithText(''));
-          } else {
-            finishWithText('');
-          }
-        }));
-        Promise.all(readPromises).then(onDone);
+      // Earlier uploads filled phone and education with stray file data; anything else is kept
+      function keepOldDetail(field, candidate) {
+        const value = candidate[field] || '';
+        if (field === 'contact') return CVReader.findPhone(value);
+        if (field === 'education' && !candidate.cvFile?.path) return CVReader.findEducation(value) ? value : '';
+        return value;
       }
 
-      // Uploads each file, then adds its candidate. Returns the items that failed so they can be retried.
+      function readCv(file) {
+        return CVReader.read(file, { positionTitles: state.data.positions.map((p) => p.title) });
+      }
+
+      // Shared file staging reader
+      async function readFilesForStaging(files, onDone) {
+        files.map(cvProblem).filter(Boolean).forEach((problem) => showToast(problem, 'error'));
+        const good = files.filter((file) => !cvProblem(file));
+        if (!good.length) return;
+        showToast(`Reading ${good.length} CV${good.length > 1 ? 's' : ''}…`);
+        const items = [];
+        // A few at a time, so a large batch does not freeze the page
+        for (let i = 0; i < good.length; i += 4) {
+          items.push(...await Promise.all(good.slice(i, i + 4).map(async (file) => {
+            const { text, details, problem } = await readCv(file);
+            return {
+              file,
+              url: URL.createObjectURL(file),
+              name: file.name,
+              sizeKB: Math.max(1, Math.round(file.size / 1024)),
+              mimeType: CV_TYPES[cvExtension(file.name)],
+              extractedName: details.name,
+              textPreview: text.slice(0, 8000),
+              extractedProfile: details,
+              problem
+            };
+          })));
+        }
+        onDone(items);
+      }
+
+      const sameText = (a, b) => Boolean(a && b) && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+      function samePerson(a, b) {
+        return sameText(a.email, b.email) || Boolean(CVReader.phoneKey(a.contact) && CVReader.phoneKey(a.contact) === CVReader.phoneKey(b.contact));
+      }
+
+      // A candidate already in the list who seems to be the same person as this CV
+      function findMatch(item, positionId) {
+        const details = { ...item.extractedProfile };
+        const described = state.data.candidates.map((c) => {
+          const sameFileNoCopy = !c.cvFile?.path && sameText(c.cvFile?.name, item.name);
+          const certain = sameFileNoCopy || samePerson(details, c);
+          const likely = item.extractedName.includes(' ') && sameText(c.name, item.extractedName);
+          return { candidate: c, certain, rank: (certain ? 2 : likely ? 1 : 0) + (c.positionId === positionId ? 0.5 : 0) };
+        }).filter((m) => m.rank >= 1).sort((a, b) => b.rank - a.rank);
+        return described[0] || null;
+      }
+
+      // 'update' replaces the CV of the matching candidate; 'add' makes a new one
+      function stagedAction(item, positionId) {
+        const match = findMatch(item, positionId);
+        const canUpdate = match && match.candidate.positionId === positionId;
+        const action = !canUpdate ? 'add' : item.action || (match.certain ? 'update' : 'add');
+        return { match, canUpdate, action };
+      }
+
+      function renderStagedList(container, items, positionId, rerender) {
+        container.classList.toggle('hidden', !items.length);
+        container.innerHTML = items.map((item, idx) => {
+          const ep = item.extractedProfile;
+          const { match, canUpdate, action } = stagedAction(item, positionId);
+          const twin = items.findIndex((other, i) => i < idx && (samePerson(other.extractedProfile, ep)
+            || (other.textPreview.length > 100 && other.textPreview === item.textPreview)));
+          const badges = [
+            ['Phone', ep.contact], ['Email', ep.email], ['Age', ep.age], ['Exp', ep.totalExperience], ['Edu', ep.education],
+            ['Role', ep.lastDesignation], ['Org', ep.lastOrganization], ['Notice', ep.noticePeriod]
+          ].filter(([, value]) => value);
+          const warning = (text) => `<p class="font-medium text-amber-700">${escapeHtml(text)}</p>`;
+          return `
+            <div class="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5" data-staged-item>
+              <div class="flex items-center justify-between gap-2">
+                <span class="truncate text-slate-500" title="${escapeHtml(item.name)}">${escapeHtml(item.name)} (${item.sizeKB} KB)</span>
+                <button type="button" data-remove-staged="${idx}" class="text-rose-600 hover:underline font-semibold shrink-0">Remove</button>
+              </div>
+              <input type="text" data-staged-name="${idx}" aria-label="Candidate name for ${escapeHtml(item.name)}" value="${escapeHtml(item.extractedName)}" maxlength="100" placeholder="Name not found, type it here" class="w-full rounded-lg border ${item.extractedName ? 'border-slate-200' : 'border-amber-400'} bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-900" />
+              ${badges.length ? `<div class="flex flex-wrap gap-1">${badges.map(([label, value]) => `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-medium break-all">${label}: ${escapeHtml(value)}</span>`).join('')}</div>` : ''}
+              ${item.problem ? warning(`${item.problem} The file will be saved, but add the details yourself.`) : ''}
+              ${twin >= 0 ? warning(`Looks like the same person as ${items[twin].name} in this list. Remove one of them.`) : ''}
+              ${match && !canUpdate ? warning(`${match.candidate.name} is already a candidate for ${getPositionById(match.candidate.positionId)?.title || 'another position'}.`) : ''}
+              ${canUpdate ? `${warning(`${match.candidate.name} is already in this position.`)}
+                <select data-staged-action="${idx}" aria-label="What to do with ${escapeHtml(item.name)}" class="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5">
+                  <option value="update" ${action === 'update' ? 'selected' : ''}>Update the existing candidate with this CV</option>
+                  <option value="add" ${action === 'add' ? 'selected' : ''}>Add as a new candidate</option>
+                </select>` : ''}
+            </div>`;
+        }).join('');
+
+        container.querySelectorAll('[data-remove-staged]').forEach((btn) => btn.addEventListener('click', () => {
+          const [removed] = items.splice(Number(btn.getAttribute('data-remove-staged')), 1);
+          URL.revokeObjectURL(removed.url);
+          rerender();
+        }));
+        container.querySelectorAll('[data-staged-name]').forEach((input) => {
+          input.addEventListener('input', () => { items[Number(input.getAttribute('data-staged-name'))].extractedName = input.value; });
+          input.addEventListener('change', rerender);
+        });
+        container.querySelectorAll('[data-staged-action]').forEach((select) => select.addEventListener('change', () => {
+          items[Number(select.getAttribute('data-staged-action'))].action = select.value;
+        }));
+      }
+
+      // Uploads each file, then adds or updates its candidate. Returns the items that failed so they can be retried.
       async function saveStagedCvs(form, items, { positionId, source, notes }) {
+        const unnamed = items.findIndex((item) => !item.extractedName.trim());
+        if (unnamed >= 0) {
+          showToast(`Enter a name for ${items[unnamed].name}.`, 'error');
+          form.querySelector(`[data-staged-name="${unnamed}"]`)?.focus();
+          return items;
+        }
         const button = form.querySelector('[type=submit]');
         const label = button.textContent;
         const today = new Date().toISOString().slice(0, 10);
         const failed = [];
+        // Decided before saving, so two CVs in one batch are never merged without being shown
+        const plan = items.map((item) => {
+          const { match, action } = stagedAction(item, positionId);
+          return action === 'update' ? match.candidate.id : null;
+        });
         button.disabled = true;
         for (const [i, item] of items.entries()) {
           button.textContent = `Uploading ${i + 1} of ${items.length}…`;
-          const candId = `cand-${Date.now()}-${i}`;
+          const candId = plan[i] || `cand-${Date.now()}-${i}`;
           let path;
           try {
             path = await uploadCv(candId, item.file);
@@ -1602,26 +1595,29 @@
             showToast(`${item.name} was not uploaded: ${err.message}`, 'error');
             continue;
           }
-          sessionFiles.set(candId, { path, url: item.url, name: item.name, mimeType: CV_TYPES[cvExtension(item.name)] });
-          const profile = item.extractedProfile || extractProfileFromCvText(item.textPreview, item.name);
-          state.data.candidates.unshift(normalizeCandidate({
-            id: candId,
-            positionId,
-            name: item.extractedName,
-            phone: profile.contact,
-            contact: profile.contact,
-            email: profile.email,
-            education: profile.education,
-            age: profile.age,
-            totalExperience: profile.totalExperience,
-            lastOrganization: profile.lastOrganization,
-            lastDesignation: profile.lastDesignation,
-            noticePeriod: profile.noticePeriod,
-            source,
-            notes,
-            cvFile: { name: item.name, sizeKB: item.sizeKB, mimeType: item.mimeType, textPreview: item.textPreview, path },
-            createdAt: today
-          }));
+          sessionFiles.set(candId, { path, url: item.url, name: item.name, mimeType: item.mimeType });
+          const cvFile = { name: item.name, sizeKB: item.sizeKB, mimeType: item.mimeType, textPreview: item.textPreview, path };
+          const found = item.extractedProfile;
+          const existing = state.data.candidates.findIndex((c) => c.id === plan[i]);
+          if (existing >= 0) {
+            const old = state.data.candidates[existing];
+            const updated = { ...old, name: item.extractedName.trim(), cvFile };
+            for (const field of DETAIL_FIELDS) updated[field] = found[field] || keepOldDetail(field, old);
+            updated.phone = updated.contact;
+            state.data.candidates[existing] = normalizeCandidate(updated);
+          } else {
+            state.data.candidates.unshift(normalizeCandidate({
+              ...Object.fromEntries(DETAIL_FIELDS.map((field) => [field, found[field]])),
+              id: candId,
+              positionId,
+              name: item.extractedName.trim(),
+              phone: found.contact,
+              source,
+              notes,
+              cvFile,
+              createdAt: today
+            }));
+          }
           saveState();
         }
         button.disabled = false;
@@ -1678,48 +1674,7 @@
       });
 
       function renderBulkStagedFiles() {
-        const container = document.getElementById('bulkStagedFilesList');
-        if (!state.bulkStagedFiles.length) {
-          container.classList.add('hidden');
-          container.innerHTML = '';
-          return;
-        }
-        container.classList.remove('hidden');
-        container.innerHTML = state.bulkStagedFiles.map((item, idx) => {
-          const ep = item.extractedProfile || {};
-          const badges = [
-            ep.contact ? `Contact: ${ep.contact}` : '',
-            ep.age ? `Age: ${ep.age}` : '',
-            ep.totalExperience ? `Exp: ${ep.totalExperience}` : '',
-            ep.education ? `Edu: ${ep.education}` : '',
-            ep.lastOrganization ? `Org: ${ep.lastOrganization}` : '',
-            ep.lastDesignation ? `Role: ${ep.lastDesignation}` : '',
-            ep.noticePeriod ? `Notice: ${ep.noticePeriod}` : ''
-          ].filter(Boolean);
-          return `
-            <div class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
-              <div class="flex items-center justify-between gap-2">
-                <div class="truncate">
-                  <span class="font-semibold text-slate-800">${escapeHtml(item.name)}</span>
-                  <span class="text-slate-500">(${item.sizeKB} KB)</span>
-                  <span class="text-indigo-700 ml-1">• Auto name: ${escapeHtml(item.extractedName)}</span>
-                </div>
-                <button type="button" data-remove-bulk="${idx}" class="text-rose-600 hover:underline font-semibold shrink-0">Remove</button>
-              </div>
-              ${badges.length ? `<div class="flex flex-wrap gap-1">${badges.map((b) => `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-medium">${escapeHtml(b)}</span>`).join('')}</div>` : ''}
-            </div>
-          `;
-        }).join('');
-
-        container.querySelectorAll('[data-remove-bulk]').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const idx = Number(btn.getAttribute('data-remove-bulk'));
-            const removed = state.bulkStagedFiles[idx];
-            if (removed?.url) URL.revokeObjectURL(removed.url);
-            state.bulkStagedFiles.splice(idx, 1);
-            renderBulkStagedFiles();
-          });
-        });
+        renderStagedList(document.getElementById('bulkStagedFilesList'), state.bulkStagedFiles, document.getElementById('bulkPositionId').value, renderBulkStagedFiles);
       }
 
       document.getElementById('bulkUploadForm').addEventListener('submit', async (e) => {
@@ -1778,49 +1733,10 @@
       }
 
       function renderStagedFiles() {
-        const container = document.getElementById('stagedFilesList');
-        if (!state.stagedFiles.length) {
-          container.classList.add('hidden');
-          container.innerHTML = '';
-          return;
-        }
-        container.classList.remove('hidden');
-        container.innerHTML = state.stagedFiles.map((item, idx) => {
-          const ep = item.extractedProfile || {};
-          const badges = [
-            ep.contact ? `Contact: ${ep.contact}` : '',
-            ep.age ? `Age: ${ep.age}` : '',
-            ep.totalExperience ? `Exp: ${ep.totalExperience}` : '',
-            ep.education ? `Edu: ${ep.education}` : '',
-            ep.lastOrganization ? `Org: ${ep.lastOrganization}` : '',
-            ep.lastDesignation ? `Role: ${ep.lastDesignation}` : '',
-            ep.noticePeriod ? `Notice: ${ep.noticePeriod}` : ''
-          ].filter(Boolean);
-          return `
-            <div class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
-              <div class="flex items-center justify-between gap-2">
-                <div class="truncate">
-                  <span class="font-semibold text-slate-800">${escapeHtml(item.name)}</span>
-                  <span class="text-slate-500">(${item.sizeKB} KB)</span>
-                  <span class="text-indigo-700 ml-1">• Auto name: ${escapeHtml(item.extractedName)}</span>
-                </div>
-                <button type="button" data-remove-staged="${idx}" class="text-rose-600 hover:underline font-semibold shrink-0">Remove</button>
-              </div>
-              ${badges.length ? `<div class="flex flex-wrap gap-1">${badges.map((b) => `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-medium">${escapeHtml(b)}</span>`).join('')}</div>` : ''}
-            </div>
-          `;
-        }).join('');
-
-        container.querySelectorAll('[data-remove-staged]').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const idx = Number(btn.getAttribute('data-remove-staged'));
-            const removed = state.stagedFiles[idx];
-            if (removed?.url) URL.revokeObjectURL(removed.url);
-            state.stagedFiles.splice(idx, 1);
-            renderStagedFiles();
-          });
-        });
+        renderStagedList(document.getElementById('stagedFilesList'), state.stagedFiles, document.getElementById('candPosition').value, renderStagedFiles);
       }
+      // Who counts as already added depends on the position
+      document.getElementById('candPosition').addEventListener('change', renderStagedFiles);
 
       document.getElementById('uploadForm').addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -1898,6 +1814,8 @@
         document.getElementById('editHodRemarks').value = c.interviews?.hod?.remarks || '';
         document.getElementById('editCeoDate').value = c.interviews?.ceo?.date || '';
         document.getElementById('editCeoRemarks').value = c.interviews?.ceo?.remarks || '';
+        document.getElementById('editName').value = c.name || '';
+        document.getElementById('editEmail').value = c.email || '';
         document.getElementById('editContact').value = c.contact || c.phone || '';
         document.getElementById('editAge').value = c.age || '';
         document.getElementById('editTotalExperience').value = c.totalExperience || '';
@@ -1907,7 +1825,7 @@
         document.getElementById('editNoticePeriod').value = c.noticePeriod || '';
         document.getElementById('drawerExtractedStatus').textContent = c.cvFile?.textPreview
           ? `Readable CV text available (${c.cvFile.name}).`
-          : 'Auto-extracted on CV upload when readable text is found.';
+          : 'Read from the CV when it is uploaded.';
         document.getElementById('editOfferDate').value = c.offerDate || '';
         document.getElementById('editJoiningDate').value = c.joiningDate || '';
         document.getElementById('editNotes').value = c.notes || '';
@@ -2005,85 +1923,52 @@
           return showToast(`CV was not uploaded: ${err.message}`, 'error');
         }
 
-        const sizeKB = Math.max(1, Math.round(file.size / 1024));
-        const isText = file.type === 'text/plain' || file.name.toLowerCase().endsWith('.txt');
-        const applyExtractedToCand = (textPreview) => {
-          const cand = state.data.candidates.find((x) => x.id === id);
-          if (!cand) return removeCvFiles([path]); // deleted while the file was uploading
-          const extracted = extractProfileFromCvText(textPreview, file.name, cand.contact || cand.phone || '');
-          cand.cvFile = { name: file.name, sizeKB, mimeType: CV_TYPES[cvExtension(file.name)], textPreview, path };
-          if (extracted.contact && !cand.contact) cand.contact = extracted.contact;
-          if (extracted.email && !cand.email) cand.email = extracted.email;
-          if (extracted.education && !cand.education) cand.education = extracted.education;
-          if (extracted.age && !cand.age) cand.age = extracted.age;
-          if (extracted.totalExperience && !cand.totalExperience) cand.totalExperience = extracted.totalExperience;
-          if (extracted.lastOrganization && !cand.lastOrganization) cand.lastOrganization = extracted.lastOrganization;
-          if (extracted.lastDesignation && !cand.lastDesignation) cand.lastDesignation = extracted.lastDesignation;
-          if (extracted.noticePeriod && !cand.noticePeriod) cand.noticePeriod = extracted.noticePeriod;
-          saveState();
-          showToast('CV attached.', 'success');
-          if (document.getElementById('editCandId').value !== id) return;
-          document.getElementById('editContact').value = cand.contact || '';
-          document.getElementById('editAge').value = cand.age || '';
-          document.getElementById('editTotalExperience').value = cand.totalExperience || '';
-          document.getElementById('editEducation').value = cand.education || '';
-          document.getElementById('editLastOrganization').value = cand.lastOrganization || '';
-          document.getElementById('editLastDesignation').value = cand.lastDesignation || '';
-          document.getElementById('editNoticePeriod').value = cand.noticePeriod || '';
-          document.getElementById('drawerExtractedStatus').textContent = textPreview
-            ? `Extracted fields from ${file.name}.`
-            : `Attached ${file.name} (no readable text stream found).`;
-          renderDrawerCvPreview(cand);
-        };
-
-        if (isText) {
-          const reader = new FileReader();
-          reader.onload = () => applyExtractedToCand(String(reader.result || '').slice(0, 8000));
-          reader.readAsText(file);
-        } else if (typeof file.arrayBuffer === 'function') {
-          file.arrayBuffer()
-            .then((buf) => applyExtractedToCand(extractReadableTextFromBuffer(buf, file.type, file.name)))
-            .catch(() => applyExtractedToCand(''));
-        } else {
-          applyExtractedToCand('');
-        }
+        const { text, details, problem } = await readCv(file);
+        const cand = state.data.candidates.find((x) => x.id === id);
+        if (!cand) return removeCvFiles([path]); // deleted while the file was uploading
+        for (const field of DETAIL_FIELDS) cand[field] = keepOldDetail(field, cand) || details[field];
+        cand.phone = cand.contact;
+        cand.cvFile = { name: file.name, sizeKB: Math.max(1, Math.round(file.size / 1024)), mimeType: CV_TYPES[cvExtension(file.name)], textPreview: text.slice(0, 8000), path };
+        saveState();
+        renderAll();
+        showToast('CV attached.', 'success');
+        if (document.getElementById('editCandId').value !== id) return;
+        for (const field of DETAIL_FIELDS) document.getElementById(DETAIL_INPUTS[field]).value = cand[field] || '';
+        document.getElementById('drawerExtractedStatus').textContent = problem || `Empty details filled in from ${file.name}.`;
+        renderDrawerCvPreview(cand);
       });
 
-      document.getElementById('reextractCvBtn').addEventListener('click', () => {
+      // Fills the form only; nothing is stored until Save Changes
+      document.getElementById('reextractCvBtn').addEventListener('click', async () => {
         const id = document.getElementById('editCandId').value;
         const cand = state.data.candidates.find((x) => x.id === id);
         if (!cand) return;
-        const textSource = cand.cvFile?.textPreview || '';
-        if (!textSource.trim()) {
-          showToast('No readable CV text available to re-extract. Attach a TXT/PDF/DOCX file first.', 'error');
+        const status = document.getElementById('drawerExtractedStatus');
+        if (!cand.cvFile?.path) return showToast('No CV file is stored for this candidate. Attach it first.', 'error');
+        status.textContent = 'Reading CV…';
+        let result;
+        try {
+          const stored = await loadCvFile(cand);
+          const blob = await (await fetch(stored.url)).blob();
+          result = await readCv(new File([blob], cand.cvFile.name));
+        } catch (err) {
+          status.textContent = `Could not load the CV: ${err.message}`;
           return;
         }
-        const extracted = extractProfileFromCvText(textSource, cand.cvFile?.name || '', cand.contact || '');
-        const fieldMap = [
-          ['editContact', 'contact', extracted.contact],
-          ['editAge', 'age', extracted.age],
-          ['editTotalExperience', 'totalExperience', extracted.totalExperience],
-          ['editEducation', 'education', extracted.education],
-          ['editLastOrganization', 'lastOrganization', extracted.lastOrganization],
-          ['editLastDesignation', 'lastDesignation', extracted.lastDesignation],
-          ['editNoticePeriod', 'noticePeriod', extracted.noticePeriod]
-        ];
-        const hasExisting = fieldMap.some(([elId]) => Boolean(document.getElementById(elId).value.trim()));
-        const overwrite = hasExisting ? window.confirm('Some profile fields already have values. Overwrite them with extracted CV values?') : true;
-        let updatedCount = 0;
-        fieldMap.forEach(([elId, key, val]) => {
-          if (!val) return;
-          const el = document.getElementById(elId);
-          if (overwrite || !el.value.trim()) {
-            el.value = val;
-            cand[key] = val;
-            updatedCount += 1;
-          }
-        });
-        if (cand.contact) cand.phone = cand.contact;
-        saveState();
-        document.getElementById('drawerExtractedStatus').textContent = `Re-extracted ${updatedCount} field(s) from ${cand.cvFile?.name || 'CV'}.`;
-        showToast(updatedCount ? `Re-extracted ${updatedCount} profile field(s).` : 'No new profile fields found in CV text.', updatedCount ? 'success' : 'info');
+        if (document.getElementById('editCandId').value !== id) return;
+        if (result.problem) {
+          status.textContent = result.problem;
+          return;
+        }
+        const found = ['name', ...DETAIL_FIELDS].filter((field) => result.details[field]);
+        const changed = found.filter((field) => document.getElementById(DETAIL_INPUTS[field]).value.trim() !== result.details[field]);
+        const filled = changed.some((field) => document.getElementById(DETAIL_INPUTS[field]).value.trim());
+        const overwrite = filled && window.confirm('Replace details that are already filled in with those from the CV?');
+        for (const field of changed) {
+          const input = document.getElementById(DETAIL_INPUTS[field]);
+          if (overwrite || !input.value.trim()) input.value = result.details[field];
+        }
+        status.textContent = changed.length ? 'Details read from the CV. Check them, then save.' : 'The details already match the CV.';
       });
 
       function closeDrawer() {
@@ -2101,7 +1986,9 @@
         const contactVal = document.getElementById('editContact').value.trim();
         state.data.candidates[idx] = normalizeCandidate({
           ...state.data.candidates[idx],
-          phone: contactVal || state.data.candidates[idx].phone || '',
+          name: document.getElementById('editName').value.trim() || state.data.candidates[idx].name,
+          email: document.getElementById('editEmail').value.trim(),
+          phone: contactVal,
           contact: contactVal,
           education: document.getElementById('editEducation').value.trim(),
           age: document.getElementById('editAge').value.trim(),
