@@ -52,8 +52,16 @@
   <!-- Toast / Message Box (replaces alert/confirm) -->
   <div id="toastContainer" class="fixed bottom-5 right-5 z-[120] flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none"></div>
 
-  <!-- Top Navigation Bar -->
-  <header class="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-sm">
+  <!-- App Switcher + Header (single sticky block) -->
+  <div class="sticky top-0 z-30">
+    <nav class="bg-slate-900">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-9 flex items-center gap-1">
+        <span class="text-[11px] font-bold text-white/30 tracking-widest uppercase mr-2">AMS</span>
+        <a href="index.html" class="text-xs font-semibold px-3 py-1 rounded-lg text-white/55 hover:text-white hover:bg-white/10 transition">Attendance</a>
+        <a href="recruitment-ats.html" class="text-xs font-semibold px-3 py-1 rounded-lg bg-white/15 text-white">Recruitment</a>
+      </div>
+    </nav>
+    <header class="bg-white border-b border-slate-200 shadow-sm">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
       <!-- Brand + Position Selector -->
       <div class="flex flex-wrap items-center gap-3 min-w-0">
@@ -87,29 +95,33 @@
       </div>
 
       <!-- Primary & Data Actions -->
-      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+      <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
         <button id="openPositionModalBtn" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 transition">
           + New Position
         </button>
         <button id="openUploadModalBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
           Upload CVs
         </button>
-        <button id="exportJsonBtn" type="button" class="px-2.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition">
-          Export JSON
-        </button>
-        <button id="exportCsvBtn" type="button" class="px-2.5 py-2 rounded-xl text-xs font-semibold border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition">
-          Export CSV
-        </button>
-        <label class="px-2.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition cursor-pointer">
-          Import JSON
-          <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
-        </label>
-        <button id="resetDemoBtn" type="button" class="px-2.5 py-2 rounded-xl text-xs font-semibold border border-rose-200 bg-white hover:bg-rose-50 text-rose-600 transition">
-          Reset Demo
-        </button>
+        <div class="hidden sm:flex items-center gap-1.5">
+          <div class="w-px h-5 bg-slate-200 mx-0.5"></div>
+          <button id="exportJsonBtn" type="button" class="px-2.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition">
+            Export JSON
+          </button>
+          <button id="exportCsvBtn" type="button" class="px-2.5 py-2 rounded-xl text-xs font-semibold border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition">
+            Export CSV
+          </button>
+          <label class="px-2.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition cursor-pointer">
+            Import JSON
+            <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
+          </label>
+          <button id="resetDemoBtn" type="button" class="px-2.5 py-2 rounded-xl text-xs font-semibold border border-rose-200 bg-white hover:bg-rose-50 text-rose-600 transition">
+            Reset Demo
+          </button>
+        </div>
       </div>
     </div>
-  </header>
+    </header>
+  </div>
 
   <!-- Main Workspace -->
   <div class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex gap-6 relative">
@@ -206,7 +218,7 @@
                 <th class="py-3 px-4">Interview Panel (GM HR / HOD / CEO)</th>
                 <th class="py-3 px-4">Decision &amp; Salary</th>
                 <th class="py-3 px-4">Offer / Joining</th>
-                <th class="py-3 px-4 text-right">Actions</th>
+                <th class="py-3 px-4 text-right sticky right-0 bg-slate-50 z-10 shadow-[-6px_0_8px_-4px_rgba(0,0,0,0.05)]">Actions</th>
               </tr>
             </thead>
             <tbody id="candidatesTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
@@ -1437,7 +1449,7 @@
           ].filter(Boolean).join(' • ');
 
           return `
-            <tr class="hover:bg-slate-50/80 transition">
+            <tr class="hover:bg-slate-50/80 transition group">
               <td class="py-3.5 px-4">
                 <div class="font-semibold text-slate-900">${escapeHtml(c.name)}</div>
                 <div class="text-xs text-slate-500">${escapeHtml(c.contact || c.phone || '')}${c.email ? ' • ' + escapeHtml(c.email) : ''}</div>
@@ -1464,7 +1476,7 @@
                 <div>Offer: <span class="font-medium text-slate-800">${escapeHtml(c.offerDate || '—')}</span></div>
                 <div>Join: <span class="font-medium text-slate-800">${escapeHtml(c.joiningDate || '—')}</span></div>
               </td>
-              <td class="py-3.5 px-4 text-right">
+              <td class="py-3.5 px-4 text-right sticky right-0 bg-white group-hover:bg-slate-50/80 z-10 shadow-[-6px_0_8px_-4px_rgba(0,0,0,0.05)]">
                 <div class="inline-flex items-center justify-end gap-1.5">
                   <button type="button" data-view-cv="${c.id}" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 transition">View CV</button>
                   <button type="button" data-open-candidate="${c.id}" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition">Open / Review</button>
