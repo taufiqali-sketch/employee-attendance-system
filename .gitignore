@@ -1,1 +1,6 @@
 PLAN-*.md
+.env
+fix_missing_helpers_state_syntaxerror.html
+stations.md
+.agents/
+node_modules/

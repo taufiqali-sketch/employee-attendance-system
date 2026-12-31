@@ -10,7 +10,7 @@ alter table public.ams_records
 
 alter table public.ams_records
   add constraint ams_records_kind_check
-  check (kind in ('employees', 'attendance', 'leaves', 'shifts'));
+  check (kind in ('employees', 'attendance', 'leaves', 'shifts', 'ats_positions', 'ats_candidates'));
 
 create unique index if not exists ams_one_checkin_per_employee_per_day
   on public.ams_records ((record->>'employeeId'), (record->>'date'))

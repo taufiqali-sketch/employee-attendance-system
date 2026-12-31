@@ -1,0 +1,2466 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Recruitment ATS — Applicant Tracking System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif']
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .scroll-thin::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .scroll-thin::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .drawer-backdrop {
+      background: rgba(15, 23, 42, 0.5);
+      backdrop-filter: blur(2px);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Toast / Message Box (replaces alert/confirm) -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-[120] flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none"></div>
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand + Position Selector -->
+      <div class="flex flex-wrap items-center gap-3 min-w-0">
+        <button id="mobileMenuBtn" type="button" class="lg:hidden p-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50" aria-label="Toggle Sidebar">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+          </svg>
+        </button>
+
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
+          </svg>
+        </div>
+
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight truncate">Recruitment ATS</h1>
+          <div class="hidden sm:flex items-center gap-2">
+            <p class="text-xs text-slate-500">Applicant Tracking &amp; Interview Pipeline</p>
+            <span class="text-slate-300">•</span>
+            <p id="atsCloudStatus" class="text-xs text-amber-700 truncate">Connecting to cloud…</p>
+            <button id="atsCloudRetry" type="button" class="hidden shrink-0 text-xs font-semibold text-indigo-600 hover:underline">Retry</button>
+          </div>
+        </div>
+
+        <div class="h-6 w-px bg-slate-200 hidden md:block"></div>
+
+        <select id="topPositionSelect" aria-label="Select Position" class="rounded-xl border border-slate-200 bg-slate-50 hover:bg-white focus:bg-white focus:border-indigo-500 px-3 py-2 text-xs sm:text-sm font-semibold text-slate-800 outline-none transition max-w-[230px]">
+          <option value="ALL">All Positions</option>
+        </select>
+      </div>
+
+      <!-- Primary & Data Actions -->
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <button id="openPositionModalBtn" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 transition">
+          + New Position
+        </button>
+        <button id="openUploadModalBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+          Upload CVs
+        </button>
+        <button id="exportJsonBtn" type="button" class="px-2.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition">
+          Export JSON
+        </button>
+        <button id="exportCsvBtn" type="button" class="px-2.5 py-2 rounded-xl text-xs font-semibold border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition">
+          Export CSV
+        </button>
+        <label class="px-2.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition cursor-pointer">
+          Import JSON
+          <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
+        </label>
+        <button id="resetDemoBtn" type="button" class="px-2.5 py-2 rounded-xl text-xs font-semibold border border-rose-200 bg-white hover:bg-rose-50 text-rose-600 transition">
+          Reset Demo
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex gap-6 relative">
+    <!-- Sidebar: Positions Directory & Management -->
+    <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-72 shrink-0 bg-white lg:bg-transparent border-r lg:border-0 border-slate-200 p-4 lg:p-0 transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out overflow-y-auto scroll-thin">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold text-slate-800">Positions</h2>
+          <div class="flex items-center gap-1.5">
+            <button id="managePositionsBtn" type="button" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700 px-2 py-1 rounded-lg hover:bg-indigo-50">
+              Manage
+            </button>
+            <button id="closeSidebarBtn" type="button" class="lg:hidden text-slate-400 hover:text-slate-700 p-1" aria-label="Close Sidebar">✕</button>
+          </div>
+        </div>
+
+        <div id="positionsList" class="space-y-1.5"></div>
+      </div>
+    </aside>
+
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebarBackdrop" class="fixed inset-0 z-30 drawer-backdrop hidden lg:hidden"></div>
+
+    <!-- Main Content -->
+    <main class="flex-1 min-w-0 space-y-6">
+      <!-- Active Position Banner + Hiring Summary -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+        <div class="space-y-1">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span id="activePosDept" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700">All Departments</span>
+            <span id="activePosStatusBadge" class="hidden text-xs font-semibold px-2.5 py-0.5 rounded-full"></span>
+            <span id="activePosMeta" class="text-xs text-slate-500"></span>
+          </div>
+          <h2 id="activePosTitle" class="text-xl sm:text-2xl font-bold text-slate-900">All Positions</h2>
+          <p id="activePosNotes" class="text-xs text-slate-500 hidden"></p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div id="hiringSummaryPill" class="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700"></div>
+          <div id="activePosActions" class="flex items-center gap-2"></div>
+        </div>
+      </div>
+
+      <!-- KPI Cards Grid -->
+      <section id="kpiGrid" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4"></section>
+
+      <!-- Search, Filters & Sort Bar -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div class="lg:col-span-2">
+            <input id="searchInput" type="text" class="w-full rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 px-3.5 py-2.5 text-sm outline-none transition" placeholder="Search by name, phone, email, role, salary, or notes..." />
+          </div>
+          <select id="stageFilter" aria-label="Filter by Stage" class="rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-indigo-500 px-3 py-2.5 text-sm outline-none">
+            <option value="ALL">All Stages</option>
+            <option value="Pipeline">Pipeline</option>
+            <option value="Reviewed">Reviewed</option>
+            <option value="Interview Called">Interview Called</option>
+            <option value="Shortlisted">Shortlisted</option>
+            <option value="Onboarded">Onboarded</option>
+            <option value="Rejected">Rejected</option>
+          </select>
+          <select id="selectionFilter" aria-label="Filter by Selection Status" class="rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-indigo-500 px-3 py-2.5 text-sm outline-none">
+            <option value="ALL">All Decisions</option>
+            <option value="Pending">Pending</option>
+            <option value="Selected">Selected</option>
+            <option value="On Hold">On Hold</option>
+            <option value="Rejected">Rejected</option>
+          </select>
+          <select id="sortSelect" aria-label="Sort Candidates" class="rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-indigo-500 px-3 py-2.5 text-sm outline-none">
+            <option value="newest">Sort: Newest First</option>
+            <option value="name_asc">Name (A–Z)</option>
+            <option value="stage">Stage Priority</option>
+            <option value="joining_asc">Joining Date (Soonest)</option>
+          </select>
+        </div>
+      </section>
+
+      <!-- Candidates Directory Table -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 class="text-sm font-bold text-slate-800">Candidate Pipeline</h3>
+            <span id="activeFilterChip" class="hidden text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700"></span>
+          </div>
+          <span id="candidatesCountBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">0</span>
+        </div>
+
+        <div class="overflow-x-auto scroll-thin">
+          <table class="w-full text-left border-collapse min-w-[960px]">
+            <thead>
+              <tr class="bg-slate-50 text-slate-500 text-xs font-semibold border-b border-slate-200">
+                <th class="py-3 px-4">Candidate</th>
+                <th class="py-3 px-4">Position</th>
+                <th class="py-3 px-4">Stage</th>
+                <th class="py-3 px-4">Interview Panel (GM HR / HOD / CEO)</th>
+                <th class="py-3 px-4">Decision &amp; Salary</th>
+                <th class="py-3 px-4">Offer / Joining</th>
+                <th class="py-3 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="candidatesTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+          </table>
+        </div>
+
+        <div id="emptyState" class="hidden py-14 px-4 text-center">
+          <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3 text-xl">📄</div>
+          <p class="text-sm font-semibold text-slate-700">No candidates found</p>
+          <p class="text-xs text-slate-500 mt-1">Upload CVs or adjust your search and filter criteria.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Position Modal (Create / Edit) -->
+  <div id="positionModal" class="fixed inset-0 z-50 drawer-backdrop hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-lg overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 id="positionModalTitle" class="text-base font-bold text-slate-900">New Position</h3>
+        <button type="button" data-close-modal="positionModal" class="text-slate-400 hover:text-slate-700 text-lg">✕</button>
+      </div>
+      <form id="positionForm" class="p-5 space-y-4">
+        <input type="hidden" id="posId" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Position Title *</label>
+          <input id="posTitle" type="text" required class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500" placeholder="e.g. Senior Accountant" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Department</label>
+            <input id="posDept" type="text" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500" placeholder="Finance, HR, Engineering" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Location</label>
+            <input id="posLocation" type="text" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500" placeholder="Lahore, Remote, Hybrid" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Headcount</label>
+            <input id="posHeadcount" type="number" min="1" value="1" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Status</label>
+            <select id="posStatus" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500">
+              <option value="Open">Open</option>
+              <option value="Closed">Closed</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Role Notes / Requirements</label>
+          <textarea id="posNotes" rows="2" class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-indigo-500" placeholder="Key requirements, salary band, hiring urgency..."></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-close-modal="positionModal" class="px-4 py-2 rounded-xl text-sm font-medium border border-slate-200 text-slate-700 hover:bg-slate-50">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700">Save Position</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Positions Management Modal -->
+  <div id="managePositionsModal" class="fixed inset-0 z-50 drawer-backdrop hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Manage Positions</h3>
+          <p class="text-xs text-slate-500">Create, edit, bulk upload CVs, close/reopen, or delete hiring requisitions</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="modalAddPositionBtn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700">+ New Position</button>
+          <button type="button" data-close-modal="managePositionsModal" class="text-slate-400 hover:text-slate-700 text-lg px-1">✕</button>
+        </div>
+      </div>
+      <div id="managePositionsBody" class="p-5 overflow-y-auto scroll-thin space-y-3"></div>
+    </div>
+  </div>
+
+  <!-- Per-Position Bulk Upload CVs Modal -->
+  <div id="bulkUploadModal" class="fixed inset-0 z-[60] drawer-backdrop hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl overflow-hidden max-h-[92vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Bulk Upload CVs</h3>
+          <p id="bulkUploadSubtitle" class="text-xs text-slate-500">Drop or browse multiple CVs for this position</p>
+        </div>
+        <button type="button" data-close-modal="bulkUploadModal" class="text-slate-400 hover:text-slate-700 text-lg">✕</button>
+      </div>
+      <form id="bulkUploadForm" class="p-5 space-y-4 overflow-y-auto scroll-thin">
+        <input type="hidden" id="bulkPositionId" />
+        <div id="bulkDropZone" class="border-2 border-dashed border-indigo-200 bg-indigo-50/40 hover:bg-indigo-50 rounded-2xl p-5 text-center cursor-pointer transition">
+          <input id="bulkCvFileInput" type="file" accept=".pdf,.doc,.docx,.txt,image/*" multiple class="hidden" />
+          <div class="text-2xl mb-1">📂</div>
+          <p class="text-sm font-semibold text-indigo-700">Drop multiple CVs here or click to browse</p>
+          <p class="text-xs text-slate-500 mt-1">Auto name &amp; TXT profile extraction • Metadata saved to localStorage &amp; session preview</p>
+        </div>
+
+        <div id="bulkStagedFilesList" class="space-y-2 hidden"></div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Common Source (Optional)</label>
+            <select id="bulkSource" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500">
+              <option value="Bulk Upload">Bulk Upload</option>
+              <option value="LinkedIn">LinkedIn</option>
+              <option value="Referral">Referral</option>
+              <option value="Job Board">Job Board</option>
+              <option value="Direct Apply">Direct Apply</option>
+              <option value="Agency">Agency</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Common Notes (Optional)</label>
+            <input id="bulkNotes" type="text" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500" placeholder="Batch tag, recruiter note..." />
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-close-modal="bulkUploadModal" class="px-4 py-2 rounded-xl text-sm font-medium border border-slate-200 text-slate-700 hover:bg-slate-50">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700">Save All CVs</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Streamlined Upload CVs Modal (Position + CVs + Save) -->
+  <div id="uploadModal" class="fixed inset-0 z-50 drawer-backdrop hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-xl overflow-hidden max-h-[90vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Upload CVs</h3>
+          <p class="text-xs text-slate-500">Select a position and upload one or multiple CVs</p>
+        </div>
+        <button type="button" data-close-modal="uploadModal" class="text-slate-400 hover:text-slate-700 text-lg">✕</button>
+      </div>
+      <form id="uploadForm" class="p-5 space-y-4 overflow-y-auto scroll-thin">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Position *</label>
+          <select id="candPosition" required class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"></select>
+        </div>
+
+        <div id="dropZone" class="border-2 border-dashed border-indigo-200 bg-indigo-50/40 hover:bg-indigo-50 rounded-2xl p-6 text-center cursor-pointer transition">
+          <input id="cvFileInput" type="file" accept=".pdf,.doc,.docx,.txt,image/*" multiple class="hidden" />
+          <div class="text-2xl mb-1">📎</div>
+          <p class="text-sm font-semibold text-indigo-700">Drop CVs here or click to browse</p>
+          <p class="text-xs text-slate-500 mt-1">Candidate names &amp; TXT profile fields are extracted automatically</p>
+        </div>
+
+        <div id="stagedFilesList" class="space-y-2 hidden"></div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-close-modal="uploadModal" class="px-4 py-2 rounded-xl text-sm font-medium border border-slate-200 text-slate-700 hover:bg-slate-50">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700">Save CVs</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Quick View CV Modal -->
+  <div id="viewCvModal" class="fixed inset-0 z-[70] drawer-backdrop hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <h3 id="viewCvTitle" class="text-base font-bold text-slate-900 truncate">CV Viewer</h3>
+          <p id="viewCvSubtitle" class="text-xs text-slate-500 truncate"></p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <a id="viewCvDownloadLink" href="#" download class="hidden px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700">Download CV</a>
+          <button type="button" id="viewCvOpenDrawerBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100">Open / Review</button>
+          <button type="button" data-close-modal="viewCvModal" class="text-slate-400 hover:text-slate-700 text-lg px-1">✕</button>
+        </div>
+      </div>
+      <div class="p-5 overflow-y-auto scroll-thin space-y-3 bg-slate-50 flex-1">
+        <iframe id="viewCvFrame" class="w-full h-[60vh] rounded-xl border border-slate-200 bg-white hidden" title="Quick CV Preview"></iframe>
+        <img id="viewCvImage" alt="CV Preview" class="max-h-[60vh] mx-auto rounded-xl border border-slate-200 bg-white object-contain hidden" />
+        <pre id="viewCvText" class="text-xs text-slate-800 bg-white border border-slate-200 rounded-xl p-4 max-h-[60vh] overflow-y-auto whitespace-pre-wrap scroll-thin hidden"></pre>
+        <div id="viewCvNotice" class="bg-white border border-slate-200 rounded-xl p-6 text-center text-sm text-slate-600 hidden"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Candidate Detail, Interview Panel & CV Preview Drawer -->
+  <div id="candidateDrawer" class="fixed inset-0 z-50 drawer-backdrop hidden justify-end">
+    <div class="bg-white w-full max-w-2xl h-full shadow-2xl flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <h3 id="drawerCandidateName" class="text-lg font-bold text-slate-900"></h3>
+          <p id="drawerCandidateMeta" class="text-xs text-slate-500"></p>
+        </div>
+        <button type="button" id="closeDrawerBtn" class="p-2 rounded-xl hover:bg-slate-200 text-slate-600">✕</button>
+      </div>
+
+      <form id="drawerForm" class="flex-1 overflow-y-auto scroll-thin p-5 space-y-5">
+        <input type="hidden" id="editCandId" />
+
+        <!-- Stage & Selection Decision -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Pipeline Stage</label>
+            <select id="editStage" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium outline-none focus:border-indigo-500">
+              <option value="Pipeline">Pipeline</option>
+              <option value="Reviewed">Reviewed</option>
+              <option value="Interview Called">Interview Called</option>
+              <option value="Shortlisted">Shortlisted</option>
+              <option value="Onboarded">Onboarded</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Selection Decision</label>
+            <select id="editSelection" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium outline-none focus:border-indigo-500">
+              <option value="Pending">Pending</option>
+              <option value="Selected">Selected</option>
+              <option value="On Hold">On Hold</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Interview Panel & Dates: GM HR, HOD, CEO -->
+        <div class="space-y-3">
+          <h4 class="text-sm font-bold text-slate-800 border-b border-slate-100 pb-1.5">Interview Panel &amp; Dates</h4>
+
+          <div class="p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/30 space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-indigo-700 mb-1">GM HR Interview Date</label>
+                <input id="editGmDate" type="date" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm" />
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-semibold text-slate-600 mb-1">GM HR Notes</label>
+                <input id="editGmRemarks" type="text" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" placeholder="Culture fit, communication, notice period..." />
+              </div>
+            </div>
+
+            <!-- GM HR Compensation & Offer Section -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-indigo-100">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Current Salary</label>
+                <input id="editCurrentSalary" type="text" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" placeholder="e.g. PKR 180,000 / mo" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Current Perks &amp; Benefits</label>
+                <input id="editCurrentPerks" type="text" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" placeholder="e.g. Fuel, medical, bonus, car" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Expected Salary</label>
+                <input id="editExpectedSalary" type="text" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" placeholder="e.g. PKR 240,000 / mo" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-emerald-700 mb-1">HR Offer Salary</label>
+                <input id="editHrOfferSalary" type="text" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" placeholder="e.g. PKR 225,000 / mo" />
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-xl border border-slate-200">
+            <div>
+              <label class="block text-xs font-semibold text-indigo-700 mb-1">HOD Interview Date</label>
+              <input id="editHodDate" type="date" class="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-semibold text-slate-600 mb-1">HOD Notes</label>
+              <input id="editHodRemarks" type="text" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" placeholder="Technical evaluation, domain skills..." />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-xl border border-slate-200">
+            <div>
+              <label class="block text-xs font-semibold text-indigo-700 mb-1">CEO Interview Date</label>
+              <input id="editCeoDate" type="date" class="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-semibold text-slate-600 mb-1">CEO Notes</label>
+              <input id="editCeoRemarks" type="text" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" placeholder="Final sign-off, compensation approval..." />
+            </div>
+          </div>
+        </div>
+
+        <!-- Extracted / Editable CV Profile Details -->
+        <div class="space-y-3">
+          <h4 class="text-sm font-bold text-slate-800 border-b border-slate-100 pb-1.5">Extracted / Editable CV Profile</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Contact</label>
+              <input id="editContact" type="text" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" placeholder="Phone / contact" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Age</label>
+              <input id="editAge" type="text" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" placeholder="e.g. 31" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Total Experience</label>
+              <input id="editTotalExperience" type="text" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" placeholder="e.g. 6 years" />
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Education</label>
+              <input id="editEducation" type="text" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" placeholder="e.g. BS Accounting & Finance" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Last Organization</label>
+              <input id="editLastOrganization" type="text" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" placeholder="e.g. Acme Corp" />
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Last Designation</label>
+              <input id="editLastDesignation" type="text" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" placeholder="e.g. Senior Accountant" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Notice Period</label>
+              <input id="editNoticePeriod" type="text" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" placeholder="e.g. 30 days / Immediate" />
+            </div>
+          </div>
+          <div class="flex items-center justify-between pt-1">
+            <span id="drawerExtractedStatus" class="text-[11px] text-slate-500">Auto-extracted on CV upload when readable text is found.</span>
+            <button type="button" id="reextractCvBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition">
+              Re-extract from CV
+            </button>
+          </div>
+        </div>
+
+        <!-- Offer & Joining Dates -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Offer Issued Date</label>
+            <input id="editOfferDate" type="date" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Joining Date</label>
+            <input id="editJoiningDate" type="date" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+          </div>
+        </div>
+
+        <!-- Notes -->
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Candidate Notes</label>
+          <textarea id="editNotes" rows="2" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"></textarea>
+        </div>
+
+        <!-- CV Preview & Session Download -->
+        <div id="drawerCvSection" class="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-3 transition">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <span class="text-xs font-bold text-slate-700">CV Attachment</span>
+              <span id="cvFileMeta" class="text-xs text-slate-500 ml-2"></span>
+            </div>
+            <div class="flex items-center gap-2">
+              <a id="cvDownloadLink" href="#" download class="hidden px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700">Download CV</a>
+              <label class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 cursor-pointer">
+                Attach Session File
+                <input id="drawerAttachInput" type="file" accept=".pdf,.doc,.docx,.txt,image/*" class="hidden" />
+              </label>
+            </div>
+          </div>
+
+          <iframe id="cvFramePreview" class="w-full h-64 rounded-xl border border-slate-200 bg-white hidden" title="CV Preview"></iframe>
+          <img id="cvImagePreview" alt="CV Preview" class="max-h-64 rounded-xl border border-slate-200 bg-white object-contain hidden" />
+          <pre id="cvTextPreview" class="text-xs text-slate-700 bg-white border border-slate-200 rounded-xl p-3 max-h-56 overflow-y-auto whitespace-pre-wrap scroll-thin hidden"></pre>
+          <p id="cvFallbackNotice" class="text-xs text-slate-500 hidden"></p>
+        </div>
+
+        <div class="flex items-center justify-between pt-3 border-t border-slate-200">
+          <button type="button" id="deleteCandidateBtn" class="px-4 py-2 rounded-xl text-sm font-semibold text-rose-600 border border-rose-200 hover:bg-rose-50">Delete Candidate</button>
+          <div class="flex gap-2">
+            <button type="button" id="cancelDrawerBtn" class="px-4 py-2 rounded-xl text-sm font-medium border border-slate-200 text-slate-700 hover:bg-slate-50">Cancel</button>
+            <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700">Save Changes</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const SUPABASE_URL = 'https://vufwhzisiuutlwzwpqat.supabase.co';
+      const SUPABASE_ANON_KEY = 'sb_publishable_Db0fZMWESi_Sq6urE3V-DA_SFhZIdRi';
+      const ATS_CLOUD_KINDS = ['ats_positions', 'ats_candidates'];
+
+      let cloud = null;
+      let cloudChannel = null;
+      let cloudLoading = false;
+      let cloudAttempt = 0;
+      let supabaseScriptPromise = null;
+      let cloudSnapshot = { ats_positions: new Map(), ats_candidates: new Map() };
+      let cloudSyncQueue = Promise.resolve();
+
+      const STORAGE_KEY = 'recruitment_ats_en_v4';
+      const LEGACY_STORAGE_KEYS = ['recruitment_ats_en_v3', 'recruitment_ats_en_v2', 'recruitment_ats_en_v1'];
+      const STAGES = ['Pipeline', 'Reviewed', 'Interview Called', 'Shortlisted', 'Onboarded', 'Rejected'];
+      const REVIEWED_OR_LATER = ['Reviewed', 'Interview Called', 'Shortlisted', 'Onboarded'];
+      const STAGE_RANK = {
+        'Onboarded': 1,
+        'Shortlisted': 2,
+        'Interview Called': 3,
+        'Reviewed': 4,
+        'Pipeline': 5,
+        'Rejected': 6
+      };
+
+      // Session-only object URLs for binary CV preview/download
+      const sessionFiles = new Map();
+      let activeViewerCandidateId = null;
+
+      function normalizeCandidate(c) {
+        const gm = c.interviews?.gmHr || {};
+        return {
+          ...c,
+          phone: c.phone || c.contact || '',
+          contact: c.contact || c.phone || '',
+          email: c.email || '',
+          education: c.education || '',
+          age: c.age || '',
+          totalExperience: c.totalExperience || '',
+          lastOrganization: c.lastOrganization || '',
+          lastDesignation: c.lastDesignation || '',
+          source: c.source || 'Direct Apply',
+          notes: c.notes || '',
+          stage: STAGES.includes(c.stage) ? c.stage : 'Pipeline',
+          selectionStatus: c.selectionStatus || 'Pending',
+          interviews: {
+            gmHr: {
+              date: gm.date || '',
+              remarks: gm.remarks || '',
+              currentSalary: gm.currentSalary || '',
+              currentPerksBenefits: gm.currentPerksBenefits || '',
+              expectedSalary: gm.expectedSalary || '',
+              hrOfferSalary: gm.hrOfferSalary || ''
+            },
+            hod: { date: c.interviews?.hod?.date || '', remarks: c.interviews?.hod?.remarks || '' },
+            ceo: { date: c.interviews?.ceo?.date || '', remarks: c.interviews?.ceo?.remarks || '' }
+          },
+          offerDate: c.offerDate || '',
+          joiningDate: c.joiningDate || '',
+          cvFile: c.cvFile || { name: 'Uploaded_CV.pdf', sizeKB: 0, mimeType: 'application/pdf', textPreview: '' },
+          createdAt: c.createdAt || new Date().toISOString().slice(0, 10)
+        };
+      }
+
+      function createDemoData() {
+        return {
+          positions: [
+            { id: 'pos-1', title: 'Senior Accountant', department: 'Finance', location: 'Lahore', headcount: 2, status: 'Open', notes: 'IFRS, tax compliance, ERP experience preferred.' },
+            { id: 'pos-2', title: 'HR Business Partner', department: 'People Operations', location: 'Hybrid', headcount: 1, status: 'Open', notes: 'Stakeholder management, talent acquisition, policy.' },
+            { id: 'pos-3', title: 'Full Stack Engineer', department: 'Engineering', location: 'Remote', headcount: 3, status: 'Open', notes: 'TypeScript, React, Node.js, SQL.' }
+          ],
+          candidates: [
+            {
+              id: 'cand-1',
+              positionId: 'pos-1',
+              name: 'Daniel Brooks',
+              phone: '+92 300 5550141',
+              contact: '+92 300 5550141',
+              email: 'daniel.brooks@example.com',
+              education: 'ACCA / BS Accounting',
+              age: '33',
+              totalExperience: '7 years',
+              lastOrganization: 'Packages Finance Ltd',
+              lastDesignation: 'Assistant Manager Accounts',
+              source: 'LinkedIn',
+              notes: 'CPA finalist, 6 years audit & financial reporting.',
+              stage: 'Onboarded',
+              selectionStatus: 'Selected',
+              interviews: {
+                gmHr: {
+                  date: '2026-12-04',
+                  remarks: 'Aligned on compensation & culture.',
+                  currentSalary: 'PKR 190,000',
+                  currentPerksBenefits: 'Fuel allowance, health insurance',
+                  expectedSalary: 'PKR 250,000',
+                  hrOfferSalary: 'PKR 240,000'
+                },
+                hod: { date: '2026-12-08', remarks: 'Strong technical accounting skills.' },
+                ceo: { date: '2026-12-11', remarks: 'Approved final offer.' }
+              },
+              offerDate: '2026-12-14',
+              joiningDate: '2027-01-06',
+              cvFile: { name: 'Daniel_Brooks_CV.pdf', sizeKB: 410, mimeType: 'application/pdf', textPreview: '' },
+              createdAt: '2026-12-01'
+            },
+            {
+              id: 'cand-2',
+              positionId: 'pos-1',
+              name: 'Rachel Patel',
+              phone: '+92 321 5550198',
+              contact: '+92 321 5550198',
+              email: 'rachel.patel@example.com',
+              education: 'M.Com Finance',
+              age: '29',
+              totalExperience: '4.5 years',
+              lastOrganization: 'Crescent ERP Services',
+              lastDesignation: 'Senior Accounts Executive',
+              source: 'Referral',
+              notes: '4 years AP/AR, NetSuite, monthly close.',
+              stage: 'Shortlisted',
+              selectionStatus: 'Pending',
+              interviews: {
+                gmHr: {
+                  date: '2026-12-17',
+                  remarks: 'Great communication.',
+                  currentSalary: 'PKR 135,000',
+                  currentPerksBenefits: 'Medical, EOBI',
+                  expectedSalary: 'PKR 185,000',
+                  hrOfferSalary: 'PKR 175,000'
+                },
+                hod: { date: '2026-12-21', remarks: 'Passed case study.' },
+                ceo: { date: '', remarks: '' }
+              },
+              offerDate: '',
+              joiningDate: '',
+              cvFile: {
+                name: 'Rachel_Patel_Resume.txt',
+                sizeKB: 8,
+                mimeType: 'text/plain',
+                textPreview: 'Rachel Patel\nPhone: +92 321 5550198\nEmail: rachel.patel@example.com\nAge: 29\nExperience: 4.5 years\nEducation: M.Com Finance\nLast Organization: Crescent ERP Services\nDesignation: Senior Accounts Executive'
+              },
+              createdAt: '2026-12-10'
+            },
+            {
+              id: 'cand-3',
+              positionId: 'pos-2',
+              name: 'Marcus Vance',
+              phone: '+92 333 5550163',
+              contact: '+92 333 5550163',
+              email: 'marcus.vance@example.com',
+              education: 'MBA HR',
+              age: '35',
+              totalExperience: '8 years',
+              lastOrganization: 'Systems People Hub',
+              lastDesignation: 'HR Manager',
+              source: 'Job Board',
+              notes: '5 years scaling tech teams, ATS administration.',
+              stage: 'Interview Called',
+              selectionStatus: 'Pending',
+              interviews: {
+                gmHr: {
+                  date: '2026-12-29',
+                  remarks: 'Panel interview scheduled.',
+                  currentSalary: 'PKR 220,000',
+                  currentPerksBenefits: 'Company car, medical, bonus',
+                  expectedSalary: 'PKR 290,000',
+                  hrOfferSalary: ''
+                },
+                hod: { date: '', remarks: '' },
+                ceo: { date: '', remarks: '' }
+              },
+              offerDate: '',
+              joiningDate: '',
+              cvFile: { name: 'Marcus_Vance_CV.docx', sizeKB: 230, mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', textPreview: '' },
+              createdAt: '2026-12-18'
+            },
+            {
+              id: 'cand-4',
+              positionId: 'pos-3',
+              name: 'Chloe Bennett',
+              phone: '+92 301 5550122',
+              contact: '+92 301 5550122',
+              email: 'chloe.bennett@example.com',
+              education: 'BS Computer Science',
+              age: '27',
+              totalExperience: '3.5 years',
+              lastOrganization: 'Northstar Labs',
+              lastDesignation: 'Frontend Engineer',
+              source: 'Direct Apply',
+              notes: 'React, TypeScript, GraphQL, 3.5 years.',
+              stage: 'Reviewed',
+              selectionStatus: 'On Hold',
+              interviews: {
+                gmHr: { date: '', remarks: '', currentSalary: '', currentPerksBenefits: '', expectedSalary: '', hrOfferSalary: '' },
+                hod: { date: '', remarks: '' },
+                ceo: { date: '', remarks: '' }
+              },
+              offerDate: '',
+              joiningDate: '',
+              cvFile: { name: 'Chloe_Bennett_CV.pdf', sizeKB: 305, mimeType: 'application/pdf', textPreview: '' },
+              createdAt: '2026-12-22'
+            }
+          ]
+        };
+      }
+
+      function extractReadableTextFromBuffer(buffer, mimeType = '', filename = '') {
+        try {
+          const bytes = new Uint8Array(buffer);
+          const lowerName = String(filename || '').toLowerCase();
+          const latin = new TextDecoder('latin1').decode(bytes);
+
+          if (mimeType === 'application/pdf' || lowerName.endsWith('.pdf')) {
+            const chunks = [];
+            const parenMatches = latin.match(/\(([^()\\]{2,200})\)/g) || [];
+            parenMatches.forEach((m) => {
+              const cleaned = m.slice(1, -1).replace(/\\[nrt()\\]/g, ' ').replace(/[^\x20-\x7E]/g, ' ').trim();
+              if (cleaned.length >= 2) chunks.push(cleaned);
+            });
+            const tjMatches = latin.match(/\[(.*?)\]\s*TJ/gs) || [];
+            tjMatches.forEach((m) => {
+              const inner = (m.match(/\(([^()\\]{1,120})\)/g) || [])
+                .map((p) => p.slice(1, -1).replace(/[^\x20-\x7E]/g, ' '))
+                .join('');
+              if (inner.trim().length >= 2) chunks.push(inner.trim());
+            });
+            if (chunks.length) return chunks.join(' ').slice(0, 12000);
+          }
+
+          if (lowerName.endsWith('.docx') || mimeType.includes('wordprocessingml')) {
+            const xmlMatches = latin.match(/<w:t[^>]*>([^<]+)<\/w:t>/g) || [];
+            if (xmlMatches.length) {
+              return xmlMatches.map((t) => t.replace(/<[^>]+>/g, '')).join(' ').slice(0, 12000);
+            }
+          }
+
+          const runs = latin.match(/[\x20-\x7E]{4,}/g) || [];
+          return runs.join('\n').slice(0, 12000);
+        } catch {
+          return '';
+        }
+      }
+
+      function extractProfileFromCvText(text, filename = '', fallbackContact = '') {
+        const raw = String(text || '');
+        const clean = raw.replace(/\r\n/g, '\n').replace(/[ \t]+/g, ' ');
+        const lines = clean.split('\n').map((l) => l.trim()).filter(Boolean);
+
+        const emailMatch = clean.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+        const phoneMatch = clean.match(/(?:\+?\d{1,3}[\s-]?)?(?:\(?\d{2,4}\)?[\s-]?)?\d{3,4}[\s-]?\d{3,4}/);
+        const contact = (phoneMatch ? phoneMatch[0].trim() : '') || fallbackContact || '';
+        const email = emailMatch ? emailMatch[0].trim() : '';
+
+        const matchLine = (patterns) => {
+          for (const pat of patterns) {
+            for (const line of lines) {
+              const m = line.match(pat);
+              if (m && m[1]) return m[1].trim().slice(0, 120);
+            }
+          }
+          return '';
+        };
+
+        const age = matchLine([
+          /\b(?:age|years?\s*old)\s*[:\-–]?\s*(\d{2})\b/i
+        ]);
+        const totalExperience = matchLine([
+          /\b(?:total\s*experience|experience|exp\.?)\s*[:\-–]\s*([^\n|]{2,40})/i,
+          /\b(\d+(?:\.\d+)?\+?\s*(?:years?|yrs?)(?:\s+of)?\s+(?:experience|exp\.?))\b/i
+        ]);
+        const education = matchLine([
+          /\b(?:education|qualification|degree|academic)\s*[:\-–]\s*([^\n|]{3,90})/i,
+          /\b((?:BS|B\.S\.|MS|M\.S\.|MBA|BBA|B\.Com|M\.Com|ACCA|CPA|PhD|Bachelors?|Masters?)[^\n|]{0,50})/i
+        ]);
+        const lastOrganization = matchLine([
+          /\b(?:last\s*organization|current\s*organization|company|employer|organization)\s*[:\-–]\s*([^\n|]{2,80})/i
+        ]);
+        const lastDesignation = matchLine([
+          /\b(?:last\s*designation|designation|current\s*role|job\s*title|title)\s*[:\-–]\s*([^\n|]{2,80})/i
+        ]);
+        const noticePeriod = matchLine([
+          /\b(?:notice\s*period|notice)\s*[:\-–]\s*([^\n|]{2,50})/i,
+          /\b(immediate(?:\s+joining)?|\d+\s*(?:days?|weeks?|months?)\s*notice)\b/i
+        ]);
+
+        return {
+          contact: contact || (filename ? '' : ''),
+          email,
+          age,
+          totalExperience,
+          education,
+          lastOrganization,
+          lastDesignation,
+          noticePeriod
+        };
+      }
+
+      const state = {
+        selectedPositionId: 'ALL',
+        kpiMode: 'ALL',
+        search: '',
+        stageFilter: 'ALL',
+        selectionFilter: 'ALL',
+        sortBy: 'newest',
+        stagedFiles: [],
+        bulkStagedFiles: [],
+        data: createDemoData()
+      };
+
+      function setCloudStatus(message, connected = false, retryable = false) {
+        const el = document.getElementById('atsCloudStatus');
+        if (el) {
+          el.textContent = message;
+          el.className = `text-xs truncate ${connected ? 'text-emerald-700' : 'text-amber-700'}`;
+        }
+        const btn = document.getElementById('atsCloudRetry');
+        if (btn) btn.classList.toggle('hidden', !retryable);
+      }
+
+      function ensureSupabaseClient() {
+        if (window.supabase?.createClient) return Promise.resolve();
+        if (!supabaseScriptPromise) {
+          supabaseScriptPromise = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+            const timeout = window.setTimeout(() => {
+              reject(new Error('Supabase client library timed out. Check internet access and retry.'));
+            }, 12000);
+            script.onload = () => {
+              window.clearTimeout(timeout);
+              if (window.supabase?.createClient) resolve();
+              else reject(new Error('Supabase client loaded without createClient.'));
+            };
+            script.onerror = () => {
+              window.clearTimeout(timeout);
+              reject(new Error('Could not load Supabase client library.'));
+            };
+            document.head.appendChild(script);
+          }).catch(err => { supabaseScriptPromise = null; throw err; });
+        }
+        return supabaseScriptPromise;
+      }
+
+      function queueCloudSync() {
+        if (!cloud || cloudLoading) return;
+        cloudSyncQueue = cloudSyncQueue.then(async () => {
+          const posMap = new Map(state.data.positions.map(p => [String(p.id), p]));
+          const prevPos = cloudSnapshot.ats_positions;
+          for (const id of prevPos.keys()) {
+            if (posMap.has(id)) continue;
+            const { error } = await cloud.from('ams_records').delete().eq('kind', 'ats_positions').eq('id', id);
+            if (error) throw error;
+            prevPos.delete(id);
+          }
+          const changedPos = [];
+          for (const [id, pos] of posMap) {
+            if (JSON.stringify(prevPos.get(id)) !== JSON.stringify(pos)) changedPos.push({ kind: 'ats_positions', id, record: pos });
+          }
+          if (changedPos.length) {
+            const { error } = await cloud.from('ams_records').upsert(changedPos, { onConflict: 'kind,id' });
+            if (error) throw error;
+            for (const { id, record } of changedPos) prevPos.set(id, JSON.parse(JSON.stringify(record)));
+          }
+
+          const candMap = new Map(state.data.candidates.map(c => [String(c.id), c]));
+          const prevCand = cloudSnapshot.ats_candidates;
+          for (const id of prevCand.keys()) {
+            if (candMap.has(id)) continue;
+            const { error } = await cloud.from('ams_records').delete().eq('kind', 'ats_candidates').eq('id', id);
+            if (error) throw error;
+            prevCand.delete(id);
+          }
+          const changedCand = [];
+          for (const [id, cand] of candMap) {
+            if (JSON.stringify(prevCand.get(id)) !== JSON.stringify(cand)) changedCand.push({ kind: 'ats_candidates', id, record: cand });
+          }
+          if (changedCand.length) {
+            const { error } = await cloud.from('ams_records').upsert(changedCand, { onConflict: 'kind,id' });
+            if (error) throw error;
+            for (const { id, record } of changedCand) prevCand.set(id, JSON.parse(JSON.stringify(record)));
+          }
+        }).catch(err => {
+          console.error('ATS cloud sync failed:', err);
+          setCloudStatus(`Sync error: ${err.message}`, false, true);
+          showToast(`Cloud sync failed: ${err.message}`, 'error');
+        });
+      }
+
+      function applyCloudChange(payload) {
+        const row = payload.eventType === 'DELETE' ? payload.old : payload.new;
+        if (!row || !ATS_CLOUD_KINDS.includes(row.kind)) return;
+        const id = String(row.id);
+        if (row.kind === 'ats_positions') {
+          const idx = state.data.positions.findIndex(p => String(p.id) === id);
+          if (payload.eventType === 'DELETE') {
+            cloudSnapshot.ats_positions.delete(id);
+            if (idx >= 0) state.data.positions.splice(idx, 1);
+          } else {
+            cloudSnapshot.ats_positions.set(id, JSON.parse(JSON.stringify(row.record)));
+            if (idx >= 0) state.data.positions[idx] = row.record;
+            else state.data.positions.push(row.record);
+          }
+        } else {
+          const idx = state.data.candidates.findIndex(c => String(c.id) === id);
+          if (payload.eventType === 'DELETE') {
+            cloudSnapshot.ats_candidates.delete(id);
+            if (idx >= 0) state.data.candidates.splice(idx, 1);
+          } else {
+            cloudSnapshot.ats_candidates.set(id, JSON.parse(JSON.stringify(row.record)));
+            const normalized = normalizeCandidate(row.record);
+            if (idx >= 0) state.data.candidates[idx] = normalized;
+            else state.data.candidates.push(normalized);
+          }
+        }
+        saveState();
+        renderAll();
+      }
+
+      async function connectCloud() {
+        if (cloudLoading) return;
+        const attempt = ++cloudAttempt;
+        cloudLoading = true;
+        setCloudStatus('Connecting to cloud…');
+        const startupTimeout = window.setTimeout(() => {
+          if (attempt !== cloudAttempt || !cloudLoading) return;
+          cloudAttempt++;
+          cloudLoading = false;
+          cloud = null;
+          setCloudStatus('Cloud connection timed out. Retry.', false, true);
+        }, 45000);
+        try {
+          await ensureSupabaseClient();
+          if (attempt !== cloudAttempt) return;
+          cloudChannel?.unsubscribe();
+          cloudChannel = null;
+          cloud = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+            global: {
+              fetch: (input, options = {}) => {
+                const controller = new AbortController();
+                const timeout = window.setTimeout(() => controller.abort(), 15000);
+                return window.fetch(input, { ...options, signal: controller.signal })
+                  .finally(() => window.clearTimeout(timeout));
+              }
+            }
+          });
+          const { data, error } = await cloud.from('ams_records').select('kind,id,record').in('kind', ATS_CLOUD_KINDS);
+          if (attempt !== cloudAttempt) return;
+          if (error) throw error;
+
+          if (data.length > 0) {
+            state.data = {
+              positions: data.filter(r => r.kind === 'ats_positions').map(r => r.record),
+              candidates: data.filter(r => r.kind === 'ats_candidates').map(r => normalizeCandidate(r.record))
+            };
+            cloudSnapshot.ats_positions = new Map(
+              data.filter(r => r.kind === 'ats_positions').map(r => [String(r.id), JSON.parse(JSON.stringify(r.record))])
+            );
+            cloudSnapshot.ats_candidates = new Map(
+              data.filter(r => r.kind === 'ats_candidates').map(r => [String(r.id), JSON.parse(JSON.stringify(r.record))])
+            );
+            saveState();
+            renderAll();
+          } else {
+            const toUpload = [
+              ...state.data.positions.map(p => ({ kind: 'ats_positions', id: p.id, record: p })),
+              ...state.data.candidates.map(c => ({ kind: 'ats_candidates', id: c.id, record: c }))
+            ];
+            if (toUpload.length) {
+              const { error: upErr } = await cloud.from('ams_records').upsert(toUpload, { onConflict: 'kind,id' });
+              if (attempt !== cloudAttempt) return;
+              if (upErr) throw upErr;
+              for (const p of state.data.positions) cloudSnapshot.ats_positions.set(String(p.id), JSON.parse(JSON.stringify(p)));
+              for (const c of state.data.candidates) cloudSnapshot.ats_candidates.set(String(c.id), JSON.parse(JSON.stringify(c)));
+            }
+          }
+
+          window.clearTimeout(startupTimeout);
+          cloudLoading = false;
+
+          cloudChannel = cloud
+            .channel('ats-live-updates')
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'ams_records' }, applyCloudChange)
+            .subscribe(status => {
+              if (attempt !== cloudAttempt) return;
+              if (status === 'SUBSCRIBED') {
+                setCloudStatus('Cloud connected — live sync on', true);
+              } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+                setCloudStatus('Live updates paused. Data still syncing.', false, false);
+              }
+            });
+        } catch (err) {
+          if (attempt !== cloudAttempt) return;
+          window.clearTimeout(startupTimeout);
+          cloudLoading = false;
+          cloud = null;
+          setCloudStatus(`Cloud error: ${err.message}`, false, true);
+          showToast(`Cloud connection failed: ${err.message}`, 'error');
+        }
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && Array.isArray(parsed.positions) && Array.isArray(parsed.candidates)) {
+              state.data = {
+                positions: parsed.positions,
+                candidates: parsed.candidates.map(normalizeCandidate)
+              };
+              return;
+            }
+          }
+          for (const legacyKey of LEGACY_STORAGE_KEYS) {
+            const legacyRaw = localStorage.getItem(legacyKey);
+            if (!legacyRaw) continue;
+            const parsed = JSON.parse(legacyRaw);
+            if (parsed && Array.isArray(parsed.positions) && Array.isArray(parsed.candidates)) {
+              state.data = {
+                positions: parsed.positions,
+                candidates: parsed.candidates.map(normalizeCandidate)
+              };
+              saveState();
+              return;
+            }
+          }
+          saveState();
+        } catch (err) {
+          console.error('Failed to load ATS state:', err);
+          showToast('Could not read localStorage; loaded demo data.', 'error');
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data));
+        } catch (err) {
+          console.error('Failed to save ATS state:', err);
+          showToast('Unable to save to localStorage.', 'error');
+        }
+        queueCloudSync();
+      }
+
+      function showToast(message, type = 'info') {
+        const container = document.getElementById('toastContainer');
+        const styles = {
+          info: 'bg-slate-900 text-white',
+          success: 'bg-emerald-600 text-white',
+          error: 'bg-rose-600 text-white'
+        };
+        const el = document.createElement('div');
+        el.className = `${styles[type] || styles.info} px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium transition-opacity duration-200`;
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          setTimeout(() => el.remove(), 250);
+        }, 3000);
+      }
+
+      function getPositionById(id) {
+        return state.data.positions.find((p) => p.id === id);
+      }
+
+      function extractNameFromFilename(filename) {
+        const base = String(filename || '').replace(/\.[^/.]+$/, '');
+        const cleaned = base
+          .replace(/[_-]+/g, ' ')
+          .replace(/\b(cv|resume|final|updated|latest|v\d+|copy)\b/gi, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (!cleaned) return 'Candidate';
+        return cleaned.replace(/\b\w/g, (ch) => ch.toUpperCase());
+      }
+
+      function getFilteredAndSortedCandidates() {
+        const q = state.search.trim().toLowerCase();
+        const filtered = state.data.candidates.filter((c) => {
+          if (state.selectedPositionId !== 'ALL' && c.positionId !== state.selectedPositionId) return false;
+          if (state.kpiMode === 'REVIEWED_PLUS') {
+            if (!REVIEWED_OR_LATER.includes(c.stage)) return false;
+          } else if (state.stageFilter !== 'ALL' && c.stage !== state.stageFilter) {
+            return false;
+          }
+          if (state.selectionFilter !== 'ALL' && c.selectionStatus !== state.selectionFilter) return false;
+          if (q) {
+            const posTitle = (getPositionById(c.positionId)?.title || '').toLowerCase();
+            const gm = c.interviews?.gmHr || {};
+            const hay = `${c.name} ${c.contact || ''} ${c.phone || ''} ${c.email || ''} ${c.education || ''} ${c.lastOrganization || ''} ${c.lastDesignation || ''} ${c.noticePeriod || ''} ${gm.currentSalary || ''} ${gm.expectedSalary || ''} ${gm.hrOfferSalary || ''} ${c.source || ''} ${c.notes || ''} ${posTitle}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+
+        filtered.sort((a, b) => {
+          if (state.sortBy === 'name_asc') return a.name.localeCompare(b.name);
+          if (state.sortBy === 'stage') return (STAGE_RANK[a.stage] || 99) - (STAGE_RANK[b.stage] || 99);
+          if (state.sortBy === 'joining_asc') {
+            if (!a.joiningDate && !b.joiningDate) return 0;
+            if (!a.joiningDate) return 1;
+            if (!b.joiningDate) return -1;
+            return a.joiningDate.localeCompare(b.joiningDate);
+          }
+          return String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || b.id.localeCompare(a.id);
+        });
+
+        return filtered;
+      }
+
+      function renderPositionSelectors() {
+        const topSelect = document.getElementById('topPositionSelect');
+        const uploadSelect = document.getElementById('candPosition');
+
+        topSelect.innerHTML = `<option value="ALL">All Positions (${state.data.candidates.length})</option>` +
+          state.data.positions.map((p) => {
+            const count = state.data.candidates.filter((c) => c.positionId === p.id).length;
+            return `<option value="${p.id}">${escapeHtml(p.title)} (${count})</option>`;
+          }).join('');
+        topSelect.value = state.selectedPositionId;
+
+        uploadSelect.innerHTML = state.data.positions
+          .map((p) => `<option value="${p.id}">${escapeHtml(p.title)} (${p.status})</option>`)
+          .join('');
+        if (state.selectedPositionId !== 'ALL' && getPositionById(state.selectedPositionId)) {
+          uploadSelect.value = state.selectedPositionId;
+        }
+      }
+
+      function renderPositionsSidebar() {
+        const list = document.getElementById('positionsList');
+        const allCount = state.data.candidates.length;
+        const activeCls = 'bg-indigo-600 text-white shadow-sm';
+        const idleCls = 'text-slate-700 hover:bg-slate-100';
+
+        let html = `
+          <button type="button" data-pos-id="ALL" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold transition ${state.selectedPositionId === 'ALL' ? activeCls : idleCls}">
+            <span>All Positions</span>
+            <span class="px-2 py-0.5 rounded-full text-xs ${state.selectedPositionId === 'ALL' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'}">${allCount}</span>
+          </button>
+        `;
+
+        state.data.positions.forEach((p) => {
+          const count = state.data.candidates.filter((c) => c.positionId === p.id).length;
+          const isSelected = state.selectedPositionId === p.id;
+          const statusDot = p.status === 'Closed' ? 'bg-slate-400' : 'bg-emerald-500';
+          html += `
+            <button type="button" data-pos-id="${p.id}" class="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-medium transition ${isSelected ? activeCls : idleCls}">
+              <span class="flex items-center gap-2 truncate text-left">
+                <span class="w-2 h-2 rounded-full shrink-0 ${isSelected ? 'bg-white' : statusDot}"></span>
+                <span class="truncate">${escapeHtml(p.title)}</span>
+              </span>
+              <span class="px-2 py-0.5 rounded-full text-xs shrink-0 ${isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'}">${count}</span>
+            </button>
+          `;
+        });
+
+        list.innerHTML = html;
+        list.querySelectorAll('[data-pos-id]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.selectedPositionId = btn.getAttribute('data-pos-id');
+            closeSidebar();
+            renderAll();
+          });
+        });
+      }
+
+      function renderActiveBanner() {
+        const titleEl = document.getElementById('activePosTitle');
+        const deptEl = document.getElementById('activePosDept');
+        const statusEl = document.getElementById('activePosStatusBadge');
+        const metaEl = document.getElementById('activePosMeta');
+        const notesEl = document.getElementById('activePosNotes');
+        const actionsEl = document.getElementById('activePosActions');
+        const summaryEl = document.getElementById('hiringSummaryPill');
+
+        const pool = state.selectedPositionId === 'ALL'
+          ? state.data.candidates
+          : state.data.candidates.filter((c) => c.positionId === state.selectedPositionId);
+
+        const onboarded = pool.filter((c) => c.stage === 'Onboarded' || c.selectionStatus === 'Selected').length;
+        const rate = pool.length ? Math.round((onboarded / pool.length) * 100) : 0;
+
+        if (state.selectedPositionId === 'ALL') {
+          const totalHeadcount = state.data.positions.reduce((sum, p) => sum + (Number(p.headcount) || 1), 0);
+          titleEl.textContent = 'All Positions';
+          deptEl.textContent = 'All Departments';
+          statusEl.classList.add('hidden');
+          metaEl.textContent = `${state.data.positions.length} requisitions • ${totalHeadcount} total headcount`;
+          notesEl.classList.add('hidden');
+          actionsEl.innerHTML = '';
+          summaryEl.textContent = `Selection Rate: ${rate}% (${onboarded}/${pool.length})`;
+          return;
+        }
+
+        const pos = getPositionById(state.selectedPositionId);
+        if (!pos) {
+          state.selectedPositionId = 'ALL';
+          renderActiveBanner();
+          return;
+        }
+
+        titleEl.textContent = pos.title;
+        deptEl.textContent = pos.department || 'General';
+        statusEl.textContent = pos.status;
+        statusEl.className = `text-xs font-semibold px-2.5 py-0.5 rounded-full ${pos.status === 'Open' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-700'}`;
+        statusEl.classList.remove('hidden');
+        metaEl.textContent = `${pos.location || 'Onsite'} • Headcount: ${pos.headcount || 1}`;
+
+        if (pos.notes) {
+          notesEl.textContent = pos.notes;
+          notesEl.classList.remove('hidden');
+        } else {
+          notesEl.classList.add('hidden');
+        }
+
+        const targetHc = Number(pos.headcount) || 1;
+        summaryEl.textContent = `Filled: ${onboarded}/${targetHc} headcount (${rate}% yield)`;
+
+        actionsEl.innerHTML = `
+          <button type="button" id="togglePosStatusBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 hover:bg-slate-50 text-slate-700">${pos.status === 'Open' ? 'Close Role' : 'Reopen Role'}</button>
+          <button type="button" id="editActivePosBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 hover:bg-slate-50 text-slate-700">Edit</button>
+          <button type="button" id="deleteActivePosBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-rose-200 hover:bg-rose-50 text-rose-600">Delete</button>
+        `;
+
+        document.getElementById('togglePosStatusBtn').addEventListener('click', () => {
+          pos.status = pos.status === 'Open' ? 'Closed' : 'Open';
+          saveState();
+          renderAll();
+          showToast(`Position marked as ${pos.status}.`, 'success');
+        });
+        document.getElementById('editActivePosBtn').addEventListener('click', () => openPositionModal(pos));
+        document.getElementById('deleteActivePosBtn').addEventListener('click', () => deletePosition(pos.id));
+      }
+
+      function renderKPIs() {
+        const pool = state.selectedPositionId === 'ALL'
+          ? state.data.candidates
+          : state.data.candidates.filter((c) => c.positionId === state.selectedPositionId);
+
+        const total = pool.length;
+        const reviewed = pool.filter((c) => REVIEWED_OR_LATER.includes(c.stage)).length;
+        const called = pool.filter((c) => c.stage === 'Interview Called').length;
+        const shortlisted = pool.filter((c) => c.stage === 'Shortlisted').length;
+        const onboarded = pool.filter((c) => c.stage === 'Onboarded').length;
+        const pipeline = pool.filter((c) => c.stage === 'Pipeline').length;
+
+        const cards = [
+          { key: 'ALL', label: 'Total CVs Received', value: total, color: 'text-slate-900', dropdownVal: 'ALL' },
+          { key: 'REVIEWED_PLUS', label: 'Reviewed', value: reviewed, color: 'text-sky-700', dropdownVal: 'Reviewed' },
+          { key: 'Interview Called', label: 'Called for Interview', value: called, color: 'text-indigo-700', dropdownVal: 'Interview Called' },
+          { key: 'Shortlisted', label: 'Shortlisted', value: shortlisted, color: 'text-amber-700', dropdownVal: 'Shortlisted' },
+          { key: 'Onboarded', label: 'Onboarded', value: onboarded, color: 'text-emerald-700', dropdownVal: 'Onboarded' },
+          { key: 'Pipeline', label: 'In Pipeline', value: pipeline, color: 'text-purple-700', dropdownVal: 'Pipeline' }
+        ];
+
+        const grid = document.getElementById('kpiGrid');
+        grid.innerHTML = cards.map((k) => {
+          const isActive = state.kpiMode === k.key;
+          const activeClass = isActive
+            ? 'ring-2 ring-indigo-600 border-indigo-400 bg-indigo-50/40'
+            : 'border-slate-200 bg-white hover:border-indigo-300';
+          return `
+            <button type="button" data-kpi-key="${k.key}" data-kpi-dropdown="${k.dropdownVal}" class="text-left rounded-2xl border shadow-sm p-4 transition cursor-pointer ${activeClass}">
+              <p class="text-xs font-semibold text-slate-500">${k.label}</p>
+              <p class="text-2xl font-bold mt-1.5 ${k.color}">${k.value}</p>
+            </button>
+          `;
+        }).join('');
+
+        grid.querySelectorAll('[data-kpi-key]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const key = btn.getAttribute('data-kpi-key');
+            const dropdownVal = btn.getAttribute('data-kpi-dropdown');
+            const stageSelect = document.getElementById('stageFilter');
+
+            if (key === 'ALL' || state.kpiMode === key) {
+              state.kpiMode = 'ALL';
+              state.stageFilter = 'ALL';
+              stageSelect.value = 'ALL';
+            } else {
+              state.kpiMode = key;
+              state.stageFilter = dropdownVal;
+              stageSelect.value = dropdownVal;
+            }
+            renderKPIs();
+            renderCandidates();
+          });
+        });
+
+        const chip = document.getElementById('activeFilterChip');
+        if (state.kpiMode === 'REVIEWED_PLUS') {
+          chip.textContent = 'Filter: Reviewed & Beyond';
+          chip.classList.remove('hidden');
+        } else if (state.stageFilter !== 'ALL') {
+          chip.textContent = `Filter: ${state.stageFilter}`;
+          chip.classList.remove('hidden');
+        } else {
+          chip.classList.add('hidden');
+        }
+      }
+
+      function stageBadge(stage) {
+        const map = {
+          'Pipeline': 'bg-purple-50 text-purple-700 border-purple-200',
+          'Reviewed': 'bg-sky-50 text-sky-700 border-sky-200',
+          'Interview Called': 'bg-indigo-50 text-indigo-700 border-indigo-200',
+          'Shortlisted': 'bg-amber-50 text-amber-700 border-amber-200',
+          'Onboarded': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+          'Rejected': 'bg-rose-50 text-rose-700 border-rose-200'
+        };
+        return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${map[stage] || 'bg-slate-100 text-slate-700 border-slate-200'}">${escapeHtml(stage)}</span>`;
+      }
+
+      function selectionBadge(status) {
+        const map = {
+          'Selected': 'bg-emerald-100 text-emerald-800',
+          'Pending': 'bg-slate-100 text-slate-700',
+          'On Hold': 'bg-amber-100 text-amber-800',
+          'Rejected': 'bg-rose-100 text-rose-800'
+        };
+        return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${map[status] || 'bg-slate-100 text-slate-700'}">${escapeHtml(status)}</span>`;
+      }
+
+      function renderCandidates() {
+        const rows = getFilteredAndSortedCandidates();
+        const tbody = document.getElementById('candidatesTableBody');
+        const empty = document.getElementById('emptyState');
+        document.getElementById('candidatesCountBadge').textContent = rows.length;
+
+        if (!rows.length) {
+          tbody.innerHTML = '';
+          empty.classList.remove('hidden');
+          return;
+        }
+        empty.classList.add('hidden');
+
+        tbody.innerHTML = rows.map((c) => {
+          const pos = getPositionById(c.positionId);
+          const gmObj = c.interviews?.gmHr || {};
+          const gm = gmObj.date ? `✓ ${gmObj.date}` : '—';
+          const hod = c.interviews?.hod?.date ? `✓ ${c.interviews.hod.date}` : '—';
+          const ceo = c.interviews?.ceo?.date ? `✓ ${c.interviews.ceo.date}` : '—';
+          const salaryLine = [
+            gmObj.currentSalary ? `Cur: ${gmObj.currentSalary}` : '',
+            gmObj.expectedSalary ? `Exp: ${gmObj.expectedSalary}` : '',
+            gmObj.hrOfferSalary ? `Offer: ${gmObj.hrOfferSalary}` : ''
+          ].filter(Boolean).join(' • ');
+
+          return `
+            <tr class="hover:bg-slate-50/80 transition">
+              <td class="py-3.5 px-4">
+                <div class="font-semibold text-slate-900">${escapeHtml(c.name)}</div>
+                <div class="text-xs text-slate-500">${escapeHtml(c.contact || c.phone || '')}${c.email ? ' • ' + escapeHtml(c.email) : ''}</div>
+                <div class="text-[11px] text-slate-400">${escapeHtml(c.lastDesignation || '')}${c.lastOrganization ? ' @ ' + escapeHtml(c.lastOrganization) : ''}${c.totalExperience ? ' • ' + escapeHtml(c.totalExperience) : ''}</div>
+                <div class="text-[11px] text-slate-400">Source: ${escapeHtml(c.source || 'Direct Apply')}</div>
+              </td>
+              <td class="py-3.5 px-4 text-xs font-medium text-slate-700">${escapeHtml(pos ? pos.title : 'Unassigned')}</td>
+              <td class="py-3.5 px-4 space-y-1.5">
+                <div>${stageBadge(c.stage)}</div>
+                <select data-quick-stage="${c.id}" aria-label="Quick Stage Transition" class="rounded-lg border border-slate-200 bg-white text-[11px] px-2 py-1 text-slate-700 outline-none focus:border-indigo-500">
+                  ${STAGES.map((st) => `<option value="${st}" ${st === c.stage ? 'selected' : ''}>${st}</option>`).join('')}
+                </select>
+              </td>
+              <td class="py-3.5 px-4 text-[11px] text-slate-600 space-y-0.5">
+                <div><span class="font-semibold text-slate-800">GM HR:</span> ${escapeHtml(gm)}</div>
+                <div><span class="font-semibold text-slate-800">HOD:</span> ${escapeHtml(hod)}</div>
+                <div><span class="font-semibold text-slate-800">CEO:</span> ${escapeHtml(ceo)}</div>
+              </td>
+              <td class="py-3.5 px-4 space-y-1">
+                <div>${selectionBadge(c.selectionStatus)}</div>
+                ${salaryLine ? `<div class="text-[10px] text-indigo-700 font-medium max-w-[210px] leading-tight" title="${escapeHtml(salaryLine)}">${escapeHtml(salaryLine)}</div>` : ''}
+              </td>
+              <td class="py-3.5 px-4 text-xs text-slate-600">
+                <div>Offer: <span class="font-medium text-slate-800">${escapeHtml(c.offerDate || '—')}</span></div>
+                <div>Join: <span class="font-medium text-slate-800">${escapeHtml(c.joiningDate || '—')}</span></div>
+              </td>
+              <td class="py-3.5 px-4 text-right">
+                <div class="inline-flex items-center justify-end gap-1.5">
+                  <button type="button" data-view-cv="${c.id}" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 transition">View CV</button>
+                  <button type="button" data-open-candidate="${c.id}" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition">Open / Review</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+        tbody.querySelectorAll('[data-quick-stage]').forEach((sel) => {
+          sel.addEventListener('change', () => {
+            const id = sel.getAttribute('data-quick-stage');
+            const cand = state.data.candidates.find((x) => x.id === id);
+            if (!cand) return;
+            cand.stage = sel.value;
+            if (sel.value === 'Onboarded' && cand.selectionStatus === 'Pending') {
+              cand.selectionStatus = 'Selected';
+            }
+            saveState();
+            renderAll();
+            showToast(`Moved ${cand.name} to ${cand.stage}.`, 'success');
+          });
+        });
+
+        tbody.querySelectorAll('[data-view-cv]').forEach((btn) => {
+          btn.addEventListener('click', () => openViewCvModal(btn.getAttribute('data-view-cv')));
+        });
+
+        tbody.querySelectorAll('[data-open-candidate]').forEach((btn) => {
+          btn.addEventListener('click', () => openCandidateDrawer(btn.getAttribute('data-open-candidate'), false));
+        });
+      }
+
+      function renderManagePositionsModal() {
+        const body = document.getElementById('managePositionsBody');
+        if (!state.data.positions.length) {
+          body.innerHTML = `<p class="text-sm text-slate-500 text-center py-8">No positions created yet.</p>`;
+          return;
+        }
+
+        body.innerHTML = state.data.positions.map((p) => {
+          const count = state.data.candidates.filter((c) => c.positionId === p.id).length;
+          return `
+            <div class="p-4 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="flex items-center gap-2">
+                  <h4 class="font-bold text-slate-900">${escapeHtml(p.title)}</h4>
+                  <span class="text-xs font-semibold px-2 py-0.5 rounded-full ${p.status === 'Open' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-700'}">${escapeHtml(p.status)}</span>
+                </div>
+                <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(p.department || 'General')} • ${escapeHtml(p.location || 'Onsite')} • Headcount: ${p.headcount || 1} • ${count} CVs</p>
+                ${p.notes ? `<p class="text-xs text-slate-600 mt-1">${escapeHtml(p.notes)}</p>` : ''}
+              </div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <button type="button" data-bulk-pos="${p.id}" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100">Bulk Upload CVs</button>
+                <button type="button" data-toggle-pos="${p.id}" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 hover:bg-slate-50">${p.status === 'Open' ? 'Close' : 'Reopen'}</button>
+                <button type="button" data-edit-pos="${p.id}" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-indigo-200 text-indigo-700 hover:bg-indigo-50">Edit</button>
+                <button type="button" data-del-pos="${p.id}" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-rose-200 text-rose-600 hover:bg-rose-50">Delete</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        body.querySelectorAll('[data-bulk-pos]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const p = getPositionById(btn.getAttribute('data-bulk-pos'));
+            if (!p) return;
+            openBulkUploadModal(p);
+          });
+        });
+
+        body.querySelectorAll('[data-toggle-pos]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const p = getPositionById(btn.getAttribute('data-toggle-pos'));
+            if (!p) return;
+            p.status = p.status === 'Open' ? 'Closed' : 'Open';
+            saveState();
+            renderAll();
+            renderManagePositionsModal();
+          });
+        });
+
+        body.querySelectorAll('[data-edit-pos]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const p = getPositionById(btn.getAttribute('data-edit-pos'));
+            if (!p) return;
+            closeModal('managePositionsModal');
+            openPositionModal(p);
+          });
+        });
+
+        body.querySelectorAll('[data-del-pos]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            deletePosition(btn.getAttribute('data-del-pos'));
+            renderManagePositionsModal();
+          });
+        });
+      }
+
+      function renderAll() {
+        renderPositionSelectors();
+        renderPositionsSidebar();
+        renderActiveBanner();
+        renderKPIs();
+        renderCandidates();
+      }
+
+      // Position Modal handlers
+      function openPositionModal(pos = null) {
+        const modal = document.getElementById('positionModal');
+        document.getElementById('positionModalTitle').textContent = pos ? 'Edit Position' : 'New Position';
+        document.getElementById('posId').value = pos ? pos.id : '';
+        document.getElementById('posTitle').value = pos ? pos.title : '';
+        document.getElementById('posDept').value = pos ? pos.department : '';
+        document.getElementById('posLocation').value = pos ? pos.location : '';
+        document.getElementById('posHeadcount').value = pos ? pos.headcount : 1;
+        document.getElementById('posStatus').value = pos ? pos.status : 'Open';
+        document.getElementById('posNotes').value = pos ? pos.notes : '';
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+
+      function deletePosition(posId) {
+        state.data.positions = state.data.positions.filter((p) => p.id !== posId);
+        state.data.candidates = state.data.candidates.filter((c) => c.positionId !== posId);
+        if (state.selectedPositionId === posId) state.selectedPositionId = 'ALL';
+        saveState();
+        renderAll();
+        showToast('Position and linked candidates removed.', 'success');
+      }
+
+      document.getElementById('positionForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = document.getElementById('posId').value;
+        const payload = {
+          id: id || 'pos-' + Date.now(),
+          title: document.getElementById('posTitle').value.trim(),
+          department: document.getElementById('posDept').value.trim() || 'General',
+          location: document.getElementById('posLocation').value.trim() || 'Onsite',
+          headcount: parseInt(document.getElementById('posHeadcount').value, 10) || 1,
+          status: document.getElementById('posStatus').value,
+          notes: document.getElementById('posNotes').value.trim()
+        };
+        if (!payload.title) return;
+
+        if (id) {
+          state.data.positions = state.data.positions.map((p) => (p.id === id ? payload : p));
+        } else {
+          state.data.positions.push(payload);
+          state.selectedPositionId = payload.id;
+        }
+        saveState();
+        closeModal('positionModal');
+        renderAll();
+        showToast('Position saved.', 'success');
+      });
+
+      // Shared file staging reader
+      function readFilesForStaging(files, onDone) {
+        const readPromises = files.map((file) => new Promise((resolve) => {
+          const sizeKB = Math.max(1, Math.round(file.size / 1024));
+          const extractedName = extractNameFromFilename(file.name);
+          const lowerName = file.name.toLowerCase();
+          const isText = file.type === 'text/plain' || lowerName.endsWith('.txt');
+          const url = URL.createObjectURL(file);
+
+          const finishWithText = (textPreview) => {
+            const extractedProfile = extractProfileFromCvText(textPreview, file.name);
+            resolve({
+              file,
+              url,
+              name: file.name,
+              sizeKB,
+              mimeType: file.type || 'application/octet-stream',
+              extractedName,
+              textPreview: String(textPreview || '').slice(0, 8000),
+              extractedProfile
+            });
+          };
+
+          if (isText) {
+            const reader = new FileReader();
+            reader.onload = () => finishWithText(String(reader.result || ''));
+            reader.onerror = () => finishWithText('');
+            reader.readAsText(file);
+          } else if (typeof file.arrayBuffer === 'function') {
+            file.arrayBuffer()
+              .then((buf) => finishWithText(extractReadableTextFromBuffer(buf, file.type, file.name)))
+              .catch(() => finishWithText(''));
+          } else {
+            finishWithText('');
+          }
+        }));
+        Promise.all(readPromises).then(onDone);
+      }
+
+      // Per-position Bulk Upload CVs Modal handlers
+      const bulkDropZone = document.getElementById('bulkDropZone');
+      const bulkCvFileInput = document.getElementById('bulkCvFileInput');
+
+      function openBulkUploadModal(pos) {
+        state.bulkStagedFiles.forEach((item) => {
+          if (item?.url) URL.revokeObjectURL(item.url);
+        });
+        state.bulkStagedFiles = [];
+        bulkCvFileInput.value = '';
+        document.getElementById('bulkPositionId').value = pos.id;
+        document.getElementById('bulkSource').value = 'Bulk Upload';
+        document.getElementById('bulkNotes').value = '';
+        document.getElementById('bulkUploadSubtitle').textContent = `Position: ${pos.title} (${pos.department || 'General'})`;
+        renderBulkStagedFiles();
+        openModal('bulkUploadModal');
+      }
+
+      bulkDropZone.addEventListener('click', () => bulkCvFileInput.click());
+      bulkDropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        bulkDropZone.classList.add('border-indigo-500', 'bg-indigo-100/60');
+      });
+      bulkDropZone.addEventListener('dragleave', () => {
+        bulkDropZone.classList.remove('border-indigo-500', 'bg-indigo-100/60');
+      });
+      bulkDropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        bulkDropZone.classList.remove('border-indigo-500', 'bg-indigo-100/60');
+        if (e.dataTransfer.files && e.dataTransfer.files.length) {
+          readFilesForStaging(Array.from(e.dataTransfer.files), (items) => {
+            state.bulkStagedFiles = state.bulkStagedFiles.concat(items);
+            renderBulkStagedFiles();
+          });
+        }
+      });
+      bulkCvFileInput.addEventListener('change', () => {
+        if (bulkCvFileInput.files && bulkCvFileInput.files.length) {
+          readFilesForStaging(Array.from(bulkCvFileInput.files), (items) => {
+            state.bulkStagedFiles = state.bulkStagedFiles.concat(items);
+            renderBulkStagedFiles();
+          });
+        }
+      });
+
+      function renderBulkStagedFiles() {
+        const container = document.getElementById('bulkStagedFilesList');
+        if (!state.bulkStagedFiles.length) {
+          container.classList.add('hidden');
+          container.innerHTML = '';
+          return;
+        }
+        container.classList.remove('hidden');
+        container.innerHTML = state.bulkStagedFiles.map((item, idx) => {
+          const ep = item.extractedProfile || {};
+          const badges = [
+            ep.contact ? `Contact: ${ep.contact}` : '',
+            ep.age ? `Age: ${ep.age}` : '',
+            ep.totalExperience ? `Exp: ${ep.totalExperience}` : '',
+            ep.education ? `Edu: ${ep.education}` : '',
+            ep.lastOrganization ? `Org: ${ep.lastOrganization}` : '',
+            ep.lastDesignation ? `Role: ${ep.lastDesignation}` : '',
+            ep.noticePeriod ? `Notice: ${ep.noticePeriod}` : ''
+          ].filter(Boolean);
+          return `
+            <div class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <div class="truncate">
+                  <span class="font-semibold text-slate-800">${escapeHtml(item.name)}</span>
+                  <span class="text-slate-500">(${item.sizeKB} KB)</span>
+                  <span class="text-indigo-700 ml-1">• Auto name: ${escapeHtml(item.extractedName)}</span>
+                </div>
+                <button type="button" data-remove-bulk="${idx}" class="text-rose-600 hover:underline font-semibold shrink-0">Remove</button>
+              </div>
+              ${badges.length ? `<div class="flex flex-wrap gap-1">${badges.map((b) => `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-medium">${escapeHtml(b)}</span>`).join('')}</div>` : ''}
+            </div>
+          `;
+        }).join('');
+
+        container.querySelectorAll('[data-remove-bulk]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.getAttribute('data-remove-bulk'));
+            const removed = state.bulkStagedFiles[idx];
+            if (removed?.url) URL.revokeObjectURL(removed.url);
+            state.bulkStagedFiles.splice(idx, 1);
+            renderBulkStagedFiles();
+          });
+        });
+      }
+
+      document.getElementById('bulkUploadForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const positionId = document.getElementById('bulkPositionId').value;
+        const pos = getPositionById(positionId);
+        if (!pos) {
+          showToast('Invalid position selected.', 'error');
+          return;
+        }
+        if (!state.bulkStagedFiles.length) {
+          showToast('Please select or drop at least one CV file.', 'error');
+          return;
+        }
+
+        const source = document.getElementById('bulkSource').value || 'Bulk Upload';
+        const notes = document.getElementById('bulkNotes').value.trim();
+        const today = new Date().toISOString().slice(0, 10);
+        const count = state.bulkStagedFiles.length;
+
+        state.bulkStagedFiles.forEach((item, i) => {
+          const candId = 'cand-' + Date.now() + '-' + i;
+          sessionFiles.set(candId, { url: item.url, name: item.name, mimeType: item.mimeType });
+          const extracted = item.extractedProfile || extractProfileFromCvText(item.textPreview, item.name);
+          state.data.candidates.unshift(normalizeCandidate({
+            id: candId,
+            positionId,
+            name: item.extractedName,
+            phone: extracted.contact,
+            contact: extracted.contact,
+            email: extracted.email,
+            education: extracted.education,
+            age: extracted.age,
+            totalExperience: extracted.totalExperience,
+            lastOrganization: extracted.lastOrganization,
+            lastDesignation: extracted.lastDesignation,
+            noticePeriod: extracted.noticePeriod,
+            source,
+            notes,
+            stage: 'Pipeline',
+            selectionStatus: 'Pending',
+            interviews: {
+              gmHr: { date: '', remarks: '', currentSalary: '', currentPerksBenefits: '', expectedSalary: '', hrOfferSalary: '' },
+              hod: { date: '', remarks: '' },
+              ceo: { date: '', remarks: '' }
+            },
+            offerDate: '',
+            joiningDate: '',
+            cvFile: { name: item.name, sizeKB: item.sizeKB, mimeType: item.mimeType, textPreview: item.textPreview },
+            createdAt: today
+          }));
+        });
+
+        saveState();
+        state.bulkStagedFiles = [];
+        bulkCvFileInput.value = '';
+        renderBulkStagedFiles();
+        closeModal('bulkUploadModal');
+        renderAll();
+        renderManagePositionsModal();
+        showToast(`${count} CVs saved to ${pos.title}.`, 'success');
+      });
+
+      // Streamlined Upload CVs Modal handlers
+      const dropZone = document.getElementById('dropZone');
+      const cvFileInput = document.getElementById('cvFileInput');
+
+      dropZone.addEventListener('click', () => cvFileInput.click());
+      dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('border-indigo-500', 'bg-indigo-100/60');
+      });
+      dropZone.addEventListener('dragleave', () => {
+        dropZone.classList.remove('border-indigo-500', 'bg-indigo-100/60');
+      });
+      dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('border-indigo-500', 'bg-indigo-100/60');
+        if (e.dataTransfer.files && e.dataTransfer.files.length) {
+          stageFiles(Array.from(e.dataTransfer.files));
+        }
+      });
+      cvFileInput.addEventListener('change', () => {
+        if (cvFileInput.files && cvFileInput.files.length) {
+          stageFiles(Array.from(cvFileInput.files));
+        }
+      });
+
+      function stageFiles(files) {
+        readFilesForStaging(files, (items) => {
+          state.stagedFiles = state.stagedFiles.concat(items);
+          renderStagedFiles();
+        });
+      }
+
+      function renderStagedFiles() {
+        const container = document.getElementById('stagedFilesList');
+        if (!state.stagedFiles.length) {
+          container.classList.add('hidden');
+          container.innerHTML = '';
+          return;
+        }
+        container.classList.remove('hidden');
+        container.innerHTML = state.stagedFiles.map((item, idx) => {
+          const ep = item.extractedProfile || {};
+          const badges = [
+            ep.contact ? `Contact: ${ep.contact}` : '',
+            ep.age ? `Age: ${ep.age}` : '',
+            ep.totalExperience ? `Exp: ${ep.totalExperience}` : '',
+            ep.education ? `Edu: ${ep.education}` : '',
+            ep.lastOrganization ? `Org: ${ep.lastOrganization}` : '',
+            ep.lastDesignation ? `Role: ${ep.lastDesignation}` : '',
+            ep.noticePeriod ? `Notice: ${ep.noticePeriod}` : ''
+          ].filter(Boolean);
+          return `
+            <div class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <div class="truncate">
+                  <span class="font-semibold text-slate-800">${escapeHtml(item.name)}</span>
+                  <span class="text-slate-500">(${item.sizeKB} KB)</span>
+                  <span class="text-indigo-700 ml-1">• Auto name: ${escapeHtml(item.extractedName)}</span>
+                </div>
+                <button type="button" data-remove-staged="${idx}" class="text-rose-600 hover:underline font-semibold shrink-0">Remove</button>
+              </div>
+              ${badges.length ? `<div class="flex flex-wrap gap-1">${badges.map((b) => `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-medium">${escapeHtml(b)}</span>`).join('')}</div>` : ''}
+            </div>
+          `;
+        }).join('');
+
+        container.querySelectorAll('[data-remove-staged]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.getAttribute('data-remove-staged'));
+            const removed = state.stagedFiles[idx];
+            if (removed?.url) URL.revokeObjectURL(removed.url);
+            state.stagedFiles.splice(idx, 1);
+            renderStagedFiles();
+          });
+        });
+      }
+
+      document.getElementById('uploadForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!state.data.positions.length) {
+          showToast('Please create a position first.', 'error');
+          return;
+        }
+        if (!state.stagedFiles.length) {
+          showToast('Please select or drop at least one CV file.', 'error');
+          return;
+        }
+
+        const positionId = document.getElementById('candPosition').value;
+        const today = new Date().toISOString().slice(0, 10);
+        const count = state.stagedFiles.length;
+
+        state.stagedFiles.forEach((item, i) => {
+          const candId = 'cand-' + Date.now() + '-' + i;
+          sessionFiles.set(candId, { url: item.url, name: item.name, mimeType: item.mimeType });
+          const extracted = item.extractedProfile || extractProfileFromCvText(item.textPreview, item.name);
+          state.data.candidates.unshift(normalizeCandidate({
+            id: candId,
+            positionId,
+            name: item.extractedName,
+            phone: extracted.contact,
+            contact: extracted.contact,
+            email: extracted.email,
+            education: extracted.education,
+            age: extracted.age,
+            totalExperience: extracted.totalExperience,
+            lastOrganization: extracted.lastOrganization,
+            lastDesignation: extracted.lastDesignation,
+            noticePeriod: extracted.noticePeriod,
+            source: 'Direct Apply',
+            notes: '',
+            stage: 'Pipeline',
+            selectionStatus: 'Pending',
+            interviews: {
+              gmHr: { date: '', remarks: '', currentSalary: '', currentPerksBenefits: '', expectedSalary: '', hrOfferSalary: '' },
+              hod: { date: '', remarks: '' },
+              ceo: { date: '', remarks: '' }
+            },
+            offerDate: '',
+            joiningDate: '',
+            cvFile: { name: item.name, sizeKB: item.sizeKB, mimeType: item.mimeType, textPreview: item.textPreview },
+            createdAt: today
+          }));
+        });
+
+        saveState();
+        state.stagedFiles = [];
+        cvFileInput.value = '';
+        renderStagedFiles();
+        closeModal('uploadModal');
+        renderAll();
+        showToast(`${count} CV${count > 1 ? 's' : ''} saved to pipeline.`, 'success');
+      });
+
+      // Quick View CV Modal
+      function openViewCvModal(id) {
+        const c = state.data.candidates.find((x) => x.id === id);
+        if (!c) return;
+        activeViewerCandidateId = c.id;
+        const pos = getPositionById(c.positionId);
+        const fileInfo = c.cvFile || { name: 'Uploaded_CV.pdf', sizeKB: 0, mimeType: '', textPreview: '' };
+
+        document.getElementById('viewCvTitle').textContent = `${c.name} — ${fileInfo.name}`;
+        document.getElementById('viewCvSubtitle').textContent = `${pos ? pos.title : 'Unassigned'} • ${fileInfo.sizeKB || 0} KB`;
+
+        const dlLink = document.getElementById('viewCvDownloadLink');
+        const frame = document.getElementById('viewCvFrame');
+        const img = document.getElementById('viewCvImage');
+        const pre = document.getElementById('viewCvText');
+        const notice = document.getElementById('viewCvNotice');
+
+        frame.classList.add('hidden');
+        img.classList.add('hidden');
+        pre.classList.add('hidden');
+        notice.classList.add('hidden');
+
+        const sessionEntry = sessionFiles.get(c.id);
+        if (sessionEntry?.url) {
+          dlLink.href = sessionEntry.url;
+          dlLink.download = sessionEntry.name || fileInfo.name;
+          dlLink.classList.remove('hidden');
+        } else {
+          dlLink.classList.add('hidden');
+        }
+
+        if (fileInfo.textPreview) {
+          pre.textContent = fileInfo.textPreview;
+          pre.classList.remove('hidden');
+        } else if (sessionEntry?.url) {
+          const mime = (sessionEntry.mimeType || '').toLowerCase();
+          if (mime.startsWith('image/')) {
+            img.src = sessionEntry.url;
+            img.classList.remove('hidden');
+          } else if (mime === 'application/pdf') {
+            frame.src = sessionEntry.url;
+            frame.classList.remove('hidden');
+          } else {
+            notice.textContent = 'Binary CV attached for this session. Click Download CV or Open / Review to inspect.';
+            notice.classList.remove('hidden');
+          }
+        } else {
+          notice.textContent = 'No live session binary attached for this CV. Click Open / Review to attach a session file or view candidate details.';
+          notice.classList.remove('hidden');
+        }
+
+        openModal('viewCvModal');
+      }
+
+      document.getElementById('viewCvOpenDrawerBtn').addEventListener('click', () => {
+        const id = activeViewerCandidateId;
+        closeModal('viewCvModal');
+        if (id) openCandidateDrawer(id, true);
+      });
+
+      // Candidate Drawer handlers
+      function openCandidateDrawer(id, scrollToCv = false) {
+        const c = state.data.candidates.find((x) => x.id === id);
+        if (!c) return;
+        const pos = getPositionById(c.positionId);
+
+        document.getElementById('editCandId').value = c.id;
+        document.getElementById('drawerCandidateName').textContent = c.name;
+        document.getElementById('drawerCandidateMeta').textContent = `${pos ? pos.title : 'Unassigned'} • ${c.source || 'Direct Apply'} • ${c.contact || c.phone || ''}${c.email ? ' • ' + c.email : ''}`;
+
+        document.getElementById('editStage').value = c.stage;
+        document.getElementById('editSelection').value = c.selectionStatus;
+        document.getElementById('editGmDate').value = c.interviews?.gmHr?.date || '';
+        document.getElementById('editGmRemarks').value = c.interviews?.gmHr?.remarks || '';
+        document.getElementById('editCurrentSalary').value = c.interviews?.gmHr?.currentSalary || '';
+        document.getElementById('editCurrentPerks').value = c.interviews?.gmHr?.currentPerksBenefits || '';
+        document.getElementById('editExpectedSalary').value = c.interviews?.gmHr?.expectedSalary || '';
+        document.getElementById('editHrOfferSalary').value = c.interviews?.gmHr?.hrOfferSalary || '';
+        document.getElementById('editHodDate').value = c.interviews?.hod?.date || '';
+        document.getElementById('editHodRemarks').value = c.interviews?.hod?.remarks || '';
+        document.getElementById('editCeoDate').value = c.interviews?.ceo?.date || '';
+        document.getElementById('editCeoRemarks').value = c.interviews?.ceo?.remarks || '';
+        document.getElementById('editContact').value = c.contact || c.phone || '';
+        document.getElementById('editAge').value = c.age || '';
+        document.getElementById('editTotalExperience').value = c.totalExperience || '';
+        document.getElementById('editEducation').value = c.education || '';
+        document.getElementById('editLastOrganization').value = c.lastOrganization || '';
+        document.getElementById('editLastDesignation').value = c.lastDesignation || '';
+        document.getElementById('editNoticePeriod').value = c.noticePeriod || '';
+        document.getElementById('drawerExtractedStatus').textContent = c.cvFile?.textPreview
+          ? `Readable CV text available (${c.cvFile.name}).`
+          : 'Auto-extracted on CV upload when readable text is found.';
+        document.getElementById('editOfferDate').value = c.offerDate || '';
+        document.getElementById('editJoiningDate').value = c.joiningDate || '';
+        document.getElementById('editNotes').value = c.notes || '';
+
+        renderDrawerCvPreview(c);
+
+        const drawer = document.getElementById('candidateDrawer');
+        drawer.classList.remove('hidden');
+        drawer.classList.add('flex');
+
+        if (scrollToCv) {
+          requestAnimationFrame(() => {
+            const cvSec = document.getElementById('drawerCvSection');
+            if (cvSec) {
+              cvSec.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              cvSec.classList.add('ring-2', 'ring-indigo-500');
+              setTimeout(() => cvSec.classList.remove('ring-2', 'ring-indigo-500'), 1400);
+            }
+          });
+        }
+      }
+
+      function renderDrawerCvPreview(c) {
+        const metaEl = document.getElementById('cvFileMeta');
+        const dlLink = document.getElementById('cvDownloadLink');
+        const frame = document.getElementById('cvFramePreview');
+        const img = document.getElementById('cvImagePreview');
+        const pre = document.getElementById('cvTextPreview');
+        const notice = document.getElementById('cvFallbackNotice');
+
+        const fileInfo = c.cvFile || { name: 'No file attached', sizeKB: 0, mimeType: '', textPreview: '' };
+        metaEl.textContent = `${fileInfo.name} (${fileInfo.sizeKB || 0} KB)`;
+
+        frame.classList.add('hidden');
+        img.classList.add('hidden');
+        pre.classList.add('hidden');
+        notice.classList.add('hidden');
+
+        const sessionEntry = sessionFiles.get(c.id);
+        if (sessionEntry?.url) {
+          dlLink.href = sessionEntry.url;
+          dlLink.download = sessionEntry.name || fileInfo.name;
+          dlLink.classList.remove('hidden');
+        } else {
+          dlLink.classList.add('hidden');
+        }
+
+        if (fileInfo.textPreview) {
+          pre.textContent = fileInfo.textPreview;
+          pre.classList.remove('hidden');
+          return;
+        }
+
+        if (sessionEntry?.url) {
+          const mime = (sessionEntry.mimeType || '').toLowerCase();
+          if (mime.startsWith('image/')) {
+            img.src = sessionEntry.url;
+            img.classList.remove('hidden');
+            return;
+          }
+          if (mime === 'application/pdf') {
+            frame.src = sessionEntry.url;
+            frame.classList.remove('hidden');
+            return;
+          }
+        }
+
+        notice.textContent = sessionEntry
+          ? 'File attached for this session. Use Download CV to open it locally.'
+          : 'Metadata persisted in localStorage. Attach a session file above to preview or download PDF/DOC/image resumes.';
+        notice.classList.remove('hidden');
+      }
+
+      document.getElementById('drawerAttachInput').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        const id = document.getElementById('editCandId').value;
+        if (!file || !id) return;
+        const cand = state.data.candidates.find((x) => x.id === id);
+        if (!cand) return;
+
+        const prev = sessionFiles.get(id);
+        if (prev?.url) URL.revokeObjectURL(prev.url);
+        const url = URL.createObjectURL(file);
+        sessionFiles.set(id, { url, name: file.name, mimeType: file.type || 'application/octet-stream' });
+
+        const sizeKB = Math.max(1, Math.round(file.size / 1024));
+        const isText = file.type === 'text/plain' || file.name.toLowerCase().endsWith('.txt');
+        const applyExtractedToCand = (textPreview) => {
+          const extracted = extractProfileFromCvText(textPreview, file.name, cand.contact || cand.phone || '');
+          cand.cvFile = { name: file.name, sizeKB, mimeType: file.type || 'application/octet-stream', textPreview };
+          if (extracted.contact && !cand.contact) cand.contact = extracted.contact;
+          if (extracted.email && !cand.email) cand.email = extracted.email;
+          if (extracted.education && !cand.education) cand.education = extracted.education;
+          if (extracted.age && !cand.age) cand.age = extracted.age;
+          if (extracted.totalExperience && !cand.totalExperience) cand.totalExperience = extracted.totalExperience;
+          if (extracted.lastOrganization && !cand.lastOrganization) cand.lastOrganization = extracted.lastOrganization;
+          if (extracted.lastDesignation && !cand.lastDesignation) cand.lastDesignation = extracted.lastDesignation;
+          if (extracted.noticePeriod && !cand.noticePeriod) cand.noticePeriod = extracted.noticePeriod;
+          document.getElementById('editContact').value = cand.contact || '';
+          document.getElementById('editAge').value = cand.age || '';
+          document.getElementById('editTotalExperience').value = cand.totalExperience || '';
+          document.getElementById('editEducation').value = cand.education || '';
+          document.getElementById('editLastOrganization').value = cand.lastOrganization || '';
+          document.getElementById('editLastDesignation').value = cand.lastDesignation || '';
+          document.getElementById('editNoticePeriod').value = cand.noticePeriod || '';
+          document.getElementById('drawerExtractedStatus').textContent = textPreview
+            ? `Extracted fields from ${file.name}.`
+            : `Attached ${file.name} (no readable text stream found).`;
+          saveState();
+          renderDrawerCvPreview(cand);
+        };
+
+        if (isText) {
+          const reader = new FileReader();
+          reader.onload = () => applyExtractedToCand(String(reader.result || '').slice(0, 8000));
+          reader.readAsText(file);
+        } else if (typeof file.arrayBuffer === 'function') {
+          file.arrayBuffer()
+            .then((buf) => applyExtractedToCand(extractReadableTextFromBuffer(buf, file.type, file.name)))
+            .catch(() => applyExtractedToCand(''));
+        } else {
+          applyExtractedToCand('');
+        }
+        showToast('Session CV attached.', 'success');
+        e.target.value = '';
+      });
+
+      document.getElementById('reextractCvBtn').addEventListener('click', () => {
+        const id = document.getElementById('editCandId').value;
+        const cand = state.data.candidates.find((x) => x.id === id);
+        if (!cand) return;
+        const textSource = cand.cvFile?.textPreview || '';
+        if (!textSource.trim()) {
+          showToast('No readable CV text available to re-extract. Attach a TXT/PDF/DOCX file first.', 'error');
+          return;
+        }
+        const extracted = extractProfileFromCvText(textSource, cand.cvFile?.name || '', cand.contact || '');
+        const fieldMap = [
+          ['editContact', 'contact', extracted.contact],
+          ['editAge', 'age', extracted.age],
+          ['editTotalExperience', 'totalExperience', extracted.totalExperience],
+          ['editEducation', 'education', extracted.education],
+          ['editLastOrganization', 'lastOrganization', extracted.lastOrganization],
+          ['editLastDesignation', 'lastDesignation', extracted.lastDesignation],
+          ['editNoticePeriod', 'noticePeriod', extracted.noticePeriod]
+        ];
+        const hasExisting = fieldMap.some(([elId]) => Boolean(document.getElementById(elId).value.trim()));
+        const overwrite = hasExisting ? window.confirm('Some profile fields already have values. Overwrite them with extracted CV values?') : true;
+        let updatedCount = 0;
+        fieldMap.forEach(([elId, key, val]) => {
+          if (!val) return;
+          const el = document.getElementById(elId);
+          if (overwrite || !el.value.trim()) {
+            el.value = val;
+            cand[key] = val;
+            updatedCount += 1;
+          }
+        });
+        if (cand.contact) cand.phone = cand.contact;
+        saveState();
+        document.getElementById('drawerExtractedStatus').textContent = `Re-extracted ${updatedCount} field(s) from ${cand.cvFile?.name || 'CV'}.`;
+        showToast(updatedCount ? `Re-extracted ${updatedCount} profile field(s).` : 'No new profile fields found in CV text.', updatedCount ? 'success' : 'info');
+      });
+
+      function closeDrawer() {
+        const drawer = document.getElementById('candidateDrawer');
+        drawer.classList.add('hidden');
+        drawer.classList.remove('flex');
+      }
+
+      document.getElementById('drawerForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = document.getElementById('editCandId').value;
+        const idx = state.data.candidates.findIndex((x) => x.id === id);
+        if (idx === -1) return;
+
+        const contactVal = document.getElementById('editContact').value.trim();
+        state.data.candidates[idx] = normalizeCandidate({
+          ...state.data.candidates[idx],
+          phone: contactVal || state.data.candidates[idx].phone || '',
+          contact: contactVal,
+          education: document.getElementById('editEducation').value.trim(),
+          age: document.getElementById('editAge').value.trim(),
+          totalExperience: document.getElementById('editTotalExperience').value.trim(),
+          lastOrganization: document.getElementById('editLastOrganization').value.trim(),
+          lastDesignation: document.getElementById('editLastDesignation').value.trim(),
+          noticePeriod: document.getElementById('editNoticePeriod').value.trim(),
+          stage: document.getElementById('editStage').value,
+          selectionStatus: document.getElementById('editSelection').value,
+          interviews: {
+            gmHr: {
+              date: document.getElementById('editGmDate').value,
+              remarks: document.getElementById('editGmRemarks').value.trim(),
+              currentSalary: document.getElementById('editCurrentSalary').value.trim(),
+              currentPerksBenefits: document.getElementById('editCurrentPerks').value.trim(),
+              expectedSalary: document.getElementById('editExpectedSalary').value.trim(),
+              hrOfferSalary: document.getElementById('editHrOfferSalary').value.trim()
+            },
+            hod: {
+              date: document.getElementById('editHodDate').value,
+              remarks: document.getElementById('editHodRemarks').value.trim()
+            },
+            ceo: {
+              date: document.getElementById('editCeoDate').value,
+              remarks: document.getElementById('editCeoRemarks').value.trim()
+            }
+          },
+          offerDate: document.getElementById('editOfferDate').value,
+          joiningDate: document.getElementById('editJoiningDate').value,
+          notes: document.getElementById('editNotes').value.trim()
+        });
+
+        saveState();
+        closeDrawer();
+        renderAll();
+        showToast('Candidate & interview records updated.', 'success');
+      });
+
+      document.getElementById('deleteCandidateBtn').addEventListener('click', () => {
+        const id = document.getElementById('editCandId').value;
+        const entry = sessionFiles.get(id);
+        if (entry?.url) URL.revokeObjectURL(entry.url);
+        sessionFiles.delete(id);
+        state.data.candidates = state.data.candidates.filter((x) => x.id !== id);
+        saveState();
+        closeDrawer();
+        renderAll();
+        showToast('Candidate deleted.', 'success');
+      });
+
+      // Modals & Sidebar
+      function openModal(id) {
+        const m = document.getElementById(id);
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+      }
+      function closeModal(id) {
+        const m = document.getElementById(id);
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+      }
+
+      document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+        btn.addEventListener('click', () => closeModal(btn.getAttribute('data-close-modal')));
+      });
+      document.getElementById('openPositionModalBtn').addEventListener('click', () => openPositionModal(null));
+      document.getElementById('modalAddPositionBtn').addEventListener('click', () => {
+        closeModal('managePositionsModal');
+        openPositionModal(null);
+      });
+      document.getElementById('managePositionsBtn').addEventListener('click', () => {
+        renderManagePositionsModal();
+        openModal('managePositionsModal');
+      });
+      document.getElementById('openUploadModalBtn').addEventListener('click', () => {
+        renderPositionSelectors();
+        state.stagedFiles = [];
+        cvFileInput.value = '';
+        renderStagedFiles();
+        openModal('uploadModal');
+      });
+      document.getElementById('closeDrawerBtn').addEventListener('click', closeDrawer);
+      document.getElementById('cancelDrawerBtn').addEventListener('click', closeDrawer);
+
+      function openSidebar() {
+        document.getElementById('sidebar').classList.remove('-translate-x-full');
+        document.getElementById('sidebarBackdrop').classList.remove('hidden');
+      }
+      function closeSidebar() {
+        document.getElementById('sidebar').classList.add('-translate-x-full');
+        document.getElementById('sidebarBackdrop').classList.add('hidden');
+      }
+      document.getElementById('mobileMenuBtn').addEventListener('click', openSidebar);
+      document.getElementById('closeSidebarBtn').addEventListener('click', closeSidebar);
+      document.getElementById('sidebarBackdrop').addEventListener('click', closeSidebar);
+
+      // Filters & Sorting
+      document.getElementById('topPositionSelect').addEventListener('change', (e) => {
+        state.selectedPositionId = e.target.value;
+        renderAll();
+      });
+      document.getElementById('searchInput').addEventListener('input', (e) => {
+        state.search = e.target.value;
+        renderCandidates();
+      });
+      document.getElementById('stageFilter').addEventListener('change', (e) => {
+        state.stageFilter = e.target.value;
+        state.kpiMode = e.target.value === 'ALL' ? 'ALL' : e.target.value;
+        renderKPIs();
+        renderCandidates();
+      });
+      document.getElementById('selectionFilter').addEventListener('change', (e) => {
+        state.selectionFilter = e.target.value;
+        renderCandidates();
+      });
+      document.getElementById('sortSelect').addEventListener('change', (e) => {
+        state.sortBy = e.target.value;
+        renderCandidates();
+      });
+
+      // Export / Import / Reset
+      document.getElementById('exportJsonBtn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state.data, null, 2)], { type: 'application/json' });
+        downloadBlob(blob, `recruitment-ats-backup-${new Date().toISOString().slice(0, 10)}.json`);
+        showToast('JSON backup exported.', 'success');
+      });
+
+      document.getElementById('importJsonInput').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result));
+            if (!Array.isArray(parsed.positions) || !Array.isArray(parsed.candidates)) {
+              throw new Error('Invalid ATS JSON structure');
+            }
+            state.data = {
+              positions: parsed.positions,
+              candidates: parsed.candidates.map(normalizeCandidate)
+            };
+            state.selectedPositionId = 'ALL';
+            state.kpiMode = 'ALL';
+            state.stageFilter = 'ALL';
+            document.getElementById('stageFilter').value = 'ALL';
+            saveState();
+            renderAll();
+            showToast('JSON backup imported.', 'success');
+          } catch {
+            showToast('Invalid JSON backup file.', 'error');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('exportCsvBtn').addEventListener('click', () => {
+        const headers = [
+          'Name', 'Position', 'Contact', 'Phone', 'Email', 'Education', 'Age',
+          'Total Experience', 'Last Organization', 'Last Designation', 'Notice Period',
+          'Current Salary', 'Current Perks & Benefits', 'Expected Salary', 'HR Offer Salary',
+          'Source', 'Stage', 'Selection Decision', 'GM HR Date', 'GM HR Notes',
+          'HOD Date', 'HOD Notes', 'CEO Date', 'CEO Notes',
+          'Offer Issued Date', 'Joining Date', 'CV File', 'Notes'
+        ];
+        const rows = getFilteredAndSortedCandidates().map((c) => {
+          const pos = getPositionById(c.positionId)?.title || '';
+          const gm = c.interviews?.gmHr || {};
+          return [
+            c.name,
+            pos,
+            c.contact || c.phone || '',
+            c.phone || '',
+            c.email || '',
+            c.education || '',
+            c.age || '',
+            c.totalExperience || '',
+            c.lastOrganization || '',
+            c.lastDesignation || '',
+            c.noticePeriod || '',
+            gm.currentSalary || '',
+            gm.currentPerksBenefits || '',
+            gm.expectedSalary || '',
+            gm.hrOfferSalary || '',
+            c.source || '',
+            c.stage,
+            c.selectionStatus,
+            gm.date || '',
+            gm.remarks || '',
+            c.interviews?.hod?.date || '',
+            c.interviews?.hod?.remarks || '',
+            c.interviews?.ceo?.date || '',
+            c.interviews?.ceo?.remarks || '',
+            c.offerDate || '',
+            c.joiningDate || '',
+            c.cvFile?.name || '',
+            c.notes || ''
+          ];
+        });
+        const csv = [headers, ...rows]
+          .map((r) => r.map((cell) => `"${String(cell || '').replace(/"/g, '""')}"`).join(','))
+          .join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        downloadBlob(blob, `recruitment-ats-report-${new Date().toISOString().slice(0, 10)}.csv`);
+        showToast('CSV report exported.', 'success');
+      });
+
+      document.getElementById('resetDemoBtn').addEventListener('click', () => {
+        state.data = createDemoData();
+        state.selectedPositionId = 'ALL';
+        state.kpiMode = 'ALL';
+        state.stageFilter = 'ALL';
+        document.getElementById('stageFilter').value = 'ALL';
+        saveState();
+        renderAll();
+        showToast('Demo data restored.', 'success');
+      });
+
+      function downloadBlob(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      document.getElementById('atsCloudRetry').addEventListener('click', connectCloud);
+
+      // Initialize
+      loadState();
+      renderAll();
+      connectCloud();
+    })();
+  </script>
+</body>
+</html>
