@@ -39,7 +39,7 @@
           <p id="sessionBadge" class="text-xs text-slate-500 truncate">Not signed in</p>
           <div class="flex items-center gap-2">
             <p id="cloudStatus" class="text-xs text-amber-700 truncate">Sign in to load shared data</p>
-            <button id="cloudRetry" type="button" onclick="connectCloud()" class="hidden shrink-0 text-xs font-semibold text-indigo-600 hover:underline">Retry</button>
+            <button id="cloudRetry" type="button" onclick="retryCloud()" class="hidden shrink-0 text-xs font-semibold text-indigo-600 hover:underline">Retry</button>
           </div>
         </div>
       </div>
@@ -86,6 +86,7 @@
             <div>
               <h2 class="text-xl font-bold text-slate-900">Attendance Kiosk</h2>
               <p class="text-xs text-slate-500">Enter Employee ID / Code for real-time Check-in / Check-out</p>
+              <p id="kioskStation" class="text-xs font-semibold text-indigo-700 mt-1"></p>
             </div>
             <div id="liveClock" class="text-sm font-bold text-indigo-600 bg-indigo-50 px-3 py-1.5 rounded-xl">--:--:--</div>
           </div>
@@ -119,6 +120,7 @@
                 <tr class="border-b border-slate-200 text-xs uppercase text-slate-500">
                   <th class="py-2.5 pr-3">Employee</th>
                   <th class="py-2.5 px-3">Department</th>
+                  <th class="py-2.5 px-3">Station</th>
                   <th class="py-2.5 px-3">Check-In</th>
                   <th class="py-2.5 px-3">Check-Out</th>
                   <th class="py-2.5 pl-3">Status</th>
@@ -138,6 +140,7 @@
         <div class="flex flex-wrap gap-1.5">
           <button id="tabReports" type="button" onclick="switchHrTab('reports')" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-slate-900 text-white transition">Reports & Dashboard</button>
           <button id="tabEmployees" type="button" onclick="switchHrTab('employees')" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">Employee Master DB</button>
+          <button id="tabStations" type="button" onclick="switchHrTab('stations')" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">Stations</button>
           <button id="tabLeaves" type="button" onclick="switchHrTab('leaves')" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">Leave Management</button>
           <button id="tabSettings" type="button" onclick="switchHrTab('settings')" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">Shift Settings</button>
           <button id="tabSecurity" type="button" onclick="switchHrTab('security')" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">My Account</button>
@@ -176,7 +179,7 @@
 
         <!-- Filters -->
         <div class="no-print bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">Report Type</label>
               <select id="reportType" onchange="onReportTypeChange()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
@@ -199,8 +202,12 @@
               </select>
             </div>
             <div>
+              <label for="reportStation" class="block text-xs font-semibold text-slate-600 mb-1">Station</label>
+              <select id="reportStation" onchange="renderHrDashboard()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></select>
+            </div>
+            <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">Search</label>
-              <input id="reportSearch" type="text" oninput="renderHrDashboard()" placeholder="Code, name, CNIC" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              <input id="reportSearch" type="text" oninput="renderHrDashboard()" placeholder="Code, name, CNIC, station" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
             </div>
             <div class="flex items-end">
               <button type="button" onclick="resetReportFilters()" class="w-full px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold transition">Reset Filters</button>
@@ -217,6 +224,30 @@
               <input id="summaryEndDate" type="date" onchange="renderHrDashboard()" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
             </div>
             <button type="button" onclick="setSummaryCurrentMonth()" class="px-3.5 py-2 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold transition">Current Month</button>
+          </div>
+        </div>
+
+        <!-- Station breakdown -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-200">
+            <h3 id="stationBreakdownTitle" class="text-base font-bold text-slate-900">Stations</h3>
+            <p class="no-print text-xs text-slate-500 mt-0.5">Choose a station to filter the report. Present and late count check-ins made there; absent counts its own staff.</p>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
+                <tr>
+                  <th class="py-3 px-4">Station</th>
+                  <th class="py-3 px-4">Staff</th>
+                  <th class="py-3 px-4">Present</th>
+                  <th class="py-3 px-4">Of Which Visiting</th>
+                  <th class="py-3 px-4">Late</th>
+                  <th class="py-3 px-4">Absent</th>
+                  <th class="py-3 px-4">Staff Attendance</th>
+                </tr>
+              </thead>
+              <tbody id="stationBreakdownBody" class="divide-y divide-slate-100"></tbody>
+            </table>
           </div>
         </div>
 
@@ -283,9 +314,15 @@
                   <input id="empDesignation" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
                 </div>
               </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-600 mb-1">Shift</label>
-                <select id="empShift" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></select>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label for="empShift" class="block text-xs font-semibold text-slate-600 mb-1">Shift</label>
+                  <select id="empShift" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></select>
+                </div>
+                <div>
+                  <label for="empStation" class="block text-xs font-semibold text-slate-600 mb-1">Station</label>
+                  <select id="empStation" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></select>
+                </div>
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">Photo (Optional)</label>
@@ -304,7 +341,7 @@
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 class="text-lg font-bold text-slate-900">Bulk Employee Upload (CSV / TSV)</h3>
-                  <p class="text-xs text-slate-500">No photo column required. Codes are auto-assigned on import.</p>
+                  <p class="text-xs text-slate-500">No photo column required. Codes are auto-assigned on import. Station takes a station code or name.</p>
                 </div>
                 <button type="button" onclick="downloadSampleCSV()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700">Download Sample CSV</button>
               </div>
@@ -315,7 +352,8 @@
             <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
               <div class="flex flex-wrap items-center justify-between gap-3">
                 <h3 class="text-lg font-bold text-slate-900">Employee Roster</h3>
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <select id="empStationFilter" aria-label="Filter by station" onchange="renderEmployeeMaster()" class="px-3 py-1.5 rounded-xl border border-slate-300 text-sm"></select>
                   <input id="empSearch" type="text" oninput="renderEmployeeMaster()" placeholder="Search code, name, dept..." class="px-3 py-1.5 rounded-xl border border-slate-300 text-sm" />
                   <button type="button" onclick="exportEmployeesCSV()" class="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold">Export Employees</button>
                 </div>
@@ -327,6 +365,7 @@
                       <th class="py-2.5 pr-3">Code</th>
                       <th class="py-2.5 px-3">Employee</th>
                       <th class="py-2.5 px-3">Dept / Role</th>
+                      <th class="py-2.5 px-3">Station</th>
                       <th class="py-2.5 px-3">Shift</th>
                       <th class="py-2.5 px-3">Status</th>
                       <th class="py-2.5 pl-3">Actions</th>
@@ -398,7 +437,10 @@
           <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 class="text-lg font-bold text-slate-900">Leave Records</h3>
-              <input id="leaveFilterMonth" type="month" onchange="renderLeavesTable()" class="px-3 py-1.5 rounded-xl border border-slate-300 text-sm" />
+              <div class="flex flex-wrap items-center gap-2">
+                <select id="leaveStationFilter" aria-label="Filter by station" onchange="renderLeavesTable()" class="px-3 py-1.5 rounded-xl border border-slate-300 text-sm"></select>
+                <input id="leaveFilterMonth" type="month" onchange="renderLeavesTable()" class="px-3 py-1.5 rounded-xl border border-slate-300 text-sm" />
+              </div>
             </div>
             <div class="overflow-x-auto">
               <table class="w-full text-left text-sm">
@@ -475,17 +517,102 @@
 
             <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-3">
               <h3 class="text-lg font-bold text-slate-900">Bulk Assign Shift</h3>
-              <p class="text-xs text-slate-500">Assign a shift to all employees in a department at once.</p>
+              <p class="text-xs text-slate-500">Assign a shift to everyone in a department, at a station, or both.</p>
               <div class="flex flex-wrap items-end gap-3">
                 <div>
                   <label class="block text-xs font-semibold text-slate-600 mb-1">Department</label>
                   <select id="bulkDeptSelect" class="px-3 py-2 rounded-xl border border-slate-300 text-sm"></select>
                 </div>
                 <div>
+                  <label for="bulkStationSelect" class="block text-xs font-semibold text-slate-600 mb-1">Station</label>
+                  <select id="bulkStationSelect" class="px-3 py-2 rounded-xl border border-slate-300 text-sm"></select>
+                </div>
+                <div>
                   <label class="block text-xs font-semibold text-slate-600 mb-1">Shift</label>
                   <select id="bulkShiftSelect" class="px-3 py-2 rounded-xl border border-slate-300 text-sm"></select>
                 </div>
                 <button type="button" onclick="bulkAssignShift()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">Assign</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- HR Tab: Stations -->
+      <div id="hrTabStations" class="hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 id="stationFormTitle" class="text-lg font-bold text-slate-900">Add Station</h3>
+              <button type="button" onclick="resetStationForm()" class="text-xs font-semibold text-indigo-600 hover:underline">Clear</button>
+            </div>
+            <form onsubmit="saveStation(event)" class="space-y-3">
+              <input id="stationEditId" type="hidden" />
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label for="stationCode" class="block text-xs font-semibold text-slate-600 mb-1">Code *</label>
+                  <input id="stationCode" type="text" required maxlength="12" placeholder="e.g. KHI-01" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm uppercase placeholder:normal-case" />
+                </div>
+                <div>
+                  <label for="stationStatus" class="block text-xs font-semibold text-slate-600 mb-1">Status</label>
+                  <select id="stationStatus" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label for="stationName" class="block text-xs font-semibold text-slate-600 mb-1">Name *</label>
+                <input id="stationName" type="text" required maxlength="80" placeholder="e.g. Karachi Warehouse" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div>
+                <label for="stationCity" class="block text-xs font-semibold text-slate-600 mb-1">City / Region</label>
+                <input id="stationCity" type="text" maxlength="80" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div>
+                <label for="stationAddress" class="block text-xs font-semibold text-slate-600 mb-1">Address / Notes</label>
+                <textarea id="stationAddress" rows="3" maxlength="500" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></textarea>
+              </div>
+              <label class="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                <input id="stationDefault" type="checkbox" class="rounded" />
+                Preselect for new employees
+              </label>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition">Save Station</button>
+            </form>
+          </div>
+
+          <div class="lg:col-span-8 space-y-6">
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+              <h3 class="text-lg font-bold text-slate-900">Stations</h3>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                  <thead class="border-b border-slate-200 text-xs uppercase text-slate-500">
+                    <tr>
+                      <th class="py-2.5 pr-3">Code</th>
+                      <th class="py-2.5 px-3">Station</th>
+                      <th class="py-2.5 px-3">Active Staff</th>
+                      <th class="py-2.5 px-3">Status</th>
+                      <th class="py-2.5 pl-3">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="stationsTableBody" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-3">
+              <h3 class="text-lg font-bold text-slate-900">Assign Staff to a Station</h3>
+              <p class="text-xs text-slate-500">Move a whole group at once. Past check-ins keep the station where they were made.</p>
+              <div class="flex flex-wrap items-end gap-3">
+                <div>
+                  <label for="assignFrom" class="block text-xs font-semibold text-slate-600 mb-1">Who</label>
+                  <select id="assignFrom" class="px-3 py-2 rounded-xl border border-slate-300 text-sm"></select>
+                </div>
+                <div>
+                  <label for="assignTo" class="block text-xs font-semibold text-slate-600 mb-1">Move to</label>
+                  <select id="assignTo" class="px-3 py-2 rounded-xl border border-slate-300 text-sm"></select>
+                </div>
+                <button type="button" onclick="assignStation()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">Assign</button>
               </div>
             </div>
           </div>
@@ -500,13 +627,15 @@
               <h3 class="text-lg font-bold text-slate-900">Users</h3>
               <p class="text-xs text-slate-500 mt-0.5">Accounts can do nothing until they have a role.</p>
             </div>
-            <button type="button" onclick="openUserDialog()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">+ Add User</button>
+            <button type="button" onclick="openUserDialog('new')" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">+ Add User</button>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left text-sm">
               <thead>
                 <tr class="text-xs font-semibold text-slate-500 border-b border-slate-200">
                   <th class="py-2.5 pr-3">User</th>
+                  <th class="py-2.5 px-3">Department</th>
+                  <th class="py-2.5 px-3">Station</th>
                   <th class="py-2.5 px-3">Role</th>
                   <th class="py-2.5 px-3">Last sign-in</th>
                   <th class="py-2.5 pl-3 text-right">Actions</th>
@@ -519,7 +648,7 @@
         </div>
       </div>
 
-      <!-- Add user / set password -->
+      <!-- Add user / edit details / set password -->
       <dialog id="userDialog" class="rounded-2xl border border-slate-200 shadow-xl p-6 w-full max-w-sm backdrop:bg-slate-900/50">
         <form onsubmit="submitUserDialog(event)" class="space-y-4">
           <h3 id="userDialogTitle" class="text-lg font-bold text-slate-900"></h3>
@@ -536,7 +665,21 @@
             <label id="userNameLabel" for="userName" class="block text-xs font-semibold text-slate-600 mb-1"></label>
             <input id="userName" required autocapitalize="none" spellcheck="false" autocomplete="off" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm" />
           </div>
-          <div>
+          <div data-user-details>
+            <label for="userFullName" class="block text-xs font-semibold text-slate-600 mb-1">Name *</label>
+            <input id="userFullName" type="text" maxlength="100" autocomplete="off" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm" />
+          </div>
+          <div data-user-details>
+            <label for="userDepartment" class="block text-xs font-semibold text-slate-600 mb-1">Department</label>
+            <input id="userDepartment" type="text" maxlength="100" list="departmentOptions" autocomplete="off" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm" />
+            <datalist id="departmentOptions"></datalist>
+          </div>
+          <div id="userStationField">
+            <label for="userStation" class="block text-xs font-semibold text-slate-600 mb-1">Station</label>
+            <select id="userStation" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></select>
+            <p class="text-xs text-slate-500 mt-1">The kiosk records every check-in at this station.</p>
+          </div>
+          <div data-user-password>
             <label for="userPassword" class="block text-xs font-semibold text-slate-600 mb-1">Password * (8 or more characters)</label>
             <input id="userPassword" type="text" required minlength="8" autocomplete="off" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm" />
           </div>
@@ -548,12 +691,26 @@
       </dialog>
 
       <!-- HR Tab 5: My Account -->
-      <div id="hrTabSecurity" class="hidden max-w-xl">
+      <div id="hrTabSecurity" class="hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
-          <div>
-            <h3 class="text-lg font-bold text-slate-900">My Account</h3>
-            <p class="text-xs text-slate-500 mt-0.5">Signed in as <span id="secEmail" class="font-semibold text-slate-700"></span>. Admins manage other accounts in the Users tab.</p>
-          </div>
+          <h3 class="text-lg font-bold text-slate-900">My Details</h3>
+          <form onsubmit="saveMyDetails(event)" class="space-y-4">
+            <div>
+              <label for="myFullName" class="block text-xs font-semibold text-slate-600 mb-1">Name *</label>
+              <input id="myFullName" type="text" required maxlength="100" autocomplete="name" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm" />
+            </div>
+            <dl class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+              <div class="min-w-0"><dt class="text-xs font-semibold text-slate-600">Email</dt><dd id="myEmail" class="mt-1 text-slate-900 break-words"></dd></div>
+              <div class="min-w-0"><dt class="text-xs font-semibold text-slate-600">Department</dt><dd id="myDepartment" class="mt-1 text-slate-900 break-words"></dd></div>
+              <div class="min-w-0"><dt class="text-xs font-semibold text-slate-600">Role</dt><dd id="myRole" class="mt-1 text-slate-900"></dd></div>
+            </dl>
+            <p class="text-xs text-slate-500">Only an admin can change your department or role.</p>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition">Save Name</button>
+          </form>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
+          <h3 class="text-lg font-bold text-slate-900">Change Password</h3>
           <form onsubmit="changePassword(event)" class="space-y-4">
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">New Password *</label>
@@ -572,12 +729,13 @@
             <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition">Change Password</button>
           </form>
         </div>
+        </div>
       </div>
     </section>
   </main>
 
   <script>
-    const CLOUD_KINDS = ['employees', 'attendance', 'leaves', 'shifts'];
+    const CLOUD_KINDS = ['employees', 'attendance', 'leaves', 'shifts', 'stations'];
     let cloud = null;
     let cloudChannel = null;
     let cloudLoading = false;
@@ -589,7 +747,8 @@
       employees: 'ams_employees_v1',
       attendance: 'ams_attendance_v1',
       leaves: 'ams_leaves_v1',
-      shifts: 'ams_shifts_v1'
+      shifts: 'ams_shifts_v1',
+      stations: 'ams_stations_v1'
     };
 
     const DEFAULT_SHIFTS = [
@@ -601,14 +760,39 @@
       attendance: [],
       leaves: [],
       shifts: [],
+      stations: [],
       session: null,
       selectedEmployeeId: null,
       pendingPhoto: ''
     };
 
-    function getTodayISO() {
-      const d = new Date();
+    // Local calendar date. toISOString() would give the UTC date, a day early in Pakistan.
+    function toISODate(d) {
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function getTodayISO() {
+      return toISODate(new Date());
+    }
+
+    // Refills a dropdown without losing what the user has picked, as live updates can arrive mid-form
+    function setOptions(id, html) {
+      const select = document.getElementById(id);
+      const current = select.value;
+      select.innerHTML = html;
+      if ([...select.options].some(option => option.value === current)) select.value = current;
+    }
+
+    function downloadCSV(filename, rows) {
+      const csv = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
     function nowTimeStr() {
@@ -682,6 +866,7 @@
 
     function refreshCloudViews() {
       renderKioskLogs();
+      populateStationSelects();
       renderHrDashboard();
       populateShiftSelects();
       populateDepartmentFilter();
@@ -690,6 +875,7 @@
       renderEmployeeLeaveBalances();
       renderLeavesTable();
       renderShiftsTable();
+      renderStationsTable();
     }
 
     function applyCloudChange(payload) {
@@ -708,6 +894,48 @@
       }
       saveState();
       refreshCloudViews();
+    }
+
+    // Picks up role and station changes an admin made while this page was open
+    async function refreshAccount() {
+      const user = await AMSAuth.currentUser();
+      if (user?.isStale) return false;
+      if (!user?.role) location.replace('index.html');
+      else if (user.role !== state.session.role) location.reload();
+      else if (user.stationId !== state.session.stationId) {
+        setSessionUser(user);
+        return true;
+      }
+      return false;
+    }
+
+    // Reconnecting also resends check-ins that were refused because the station had changed
+    async function checkForAccountChange() {
+      if (state.session && await refreshAccount()) await connectCloud();
+    }
+
+    async function retryCloud() {
+      if (state.session) await refreshAccount().catch(error => console.error('Could not refresh the account:', error));
+      await connectCloud();
+    }
+
+    // Check-ins and check-outs the database does not have yet, for example after a failed save
+    function unsavedAttendance() {
+      if (!cloudSnapshot.employees.size) return []; // nothing loaded yet, so this is only the local copy
+      return state.attendance.filter(a => JSON.stringify(cloudSnapshot.attendance.get(String(a.id))) !== JSON.stringify(a));
+    }
+
+    function restoreAttendance(records) {
+      const station = kioskStationId();
+      for (const record of records) {
+        const index = state.attendance.findIndex(a => a.id === record.id);
+        if (index >= 0) {
+          state.attendance[index] = station && ![record.stationId, record.checkOutStationId].includes(station)
+            ? { ...record, checkOutStationId: station } : record;
+        } else if (!state.attendance.some(a => a.employeeId === record.employeeId && a.date === record.date)) {
+          state.attendance.push(station ? { ...record, stationId: station } : record);
+        }
+      }
     }
 
     async function connectCloud() {
@@ -730,11 +958,13 @@
         const data = await AMSAuth.fetchRecords(CLOUD_KINDS);
         if (attempt !== cloudAttempt) return;
         cloud = client;
+        const unsaved = unsavedAttendance();
         for (const kind of CLOUD_KINDS) {
           const records = data.filter(row => row.kind === kind);
           state[kind] = records.map(row => row.record);
           cloudSnapshot[kind] = new Map(records.map(row => [String(row.id), JSON.parse(JSON.stringify(row.record))]));
         }
+        restoreAttendance(unsaved);
         if (!state.shifts.length) state.shifts = [...DEFAULT_SHIFTS];
         cloudLoading = false;
         saveState();
@@ -797,6 +1027,19 @@
         if (button.dataset.action === 'edit') editShift(button.dataset.id);
         if (button.dataset.action === 'delete') deleteShift(button.dataset.id);
       });
+      document.getElementById('stationsTableBody').addEventListener('click', event => {
+        const button = event.target.closest('button[data-action]');
+        if (!button) return;
+        if (button.dataset.action === 'edit') editStation(button.dataset.id);
+        if (button.dataset.action === 'delete') deleteStation(button.dataset.id);
+      });
+      document.getElementById('stationBreakdownBody').addEventListener('click', event => {
+        const button = event.target.closest('button[data-station]');
+        if (!button) return;
+        const filter = document.getElementById('reportStation');
+        filter.value = filter.value === button.dataset.station ? '' : button.dataset.station;
+        renderHrDashboard();
+      });
     }
 
     function loadState() {
@@ -806,11 +1049,13 @@
         state.leaves = JSON.parse(localStorage.getItem(STORAGE_KEYS.leaves) || '[]');
         const shifts = JSON.parse(localStorage.getItem(STORAGE_KEYS.shifts) || 'null');
         state.shifts = Array.isArray(shifts) && shifts.length ? shifts : [...DEFAULT_SHIFTS];
+        state.stations = JSON.parse(localStorage.getItem(STORAGE_KEYS.stations) || '[]');
       } catch (e) {
         state.employees = [];
         state.attendance = [];
         state.leaves = [];
         state.shifts = [...DEFAULT_SHIFTS];
+        state.stations = [];
       }
     }
 
@@ -819,6 +1064,7 @@
       localStorage.setItem(STORAGE_KEYS.attendance, JSON.stringify(state.attendance));
       localStorage.setItem(STORAGE_KEYS.leaves, JSON.stringify(state.leaves));
       localStorage.setItem(STORAGE_KEYS.shifts, JSON.stringify(state.shifts));
+      localStorage.setItem(STORAGE_KEYS.stations, JSON.stringify(state.stations));
       queueCloudSync();
     }
 
@@ -845,13 +1091,20 @@
       }
     }
 
+    const ROLE_LABELS = { admin: 'Admin', hr: 'HR', operator: 'Operator' };
+
+    function setSessionUser(user) {
+      state.session = { role: user.role, user: user.name, fullName: user.fullName, department: user.department, stationId: user.stationId };
+      document.getElementById('sessionBadge').textContent = `${ROLE_LABELS[user.role]} • ${user.fullName || user.name}`;
+    }
+
     async function startSession(user) {
       const isHr = user.role !== 'operator';
       if (isHr && new URLSearchParams(location.search).get('next') === 'recruitment') {
         location.replace('recruitment-ats.html');
         return;
       }
-      state.session = { role: user.role, user: user.name };
+      setSessionUser(user);
       await connectCloud();
       openPortal(isHr ? 'hr' : 'kiosk');
     }
@@ -875,7 +1128,6 @@
       document.getElementById('navRecruitment').classList.toggle('hidden', !isHr);
       document.getElementById('btnSwitchToKiosk').classList.toggle('hidden', !isHr || portal === 'kiosk');
       document.getElementById('btnSwitchToHr').classList.toggle('hidden', !isHr || portal === 'hr');
-      document.getElementById('sessionBadge').textContent = `${{ admin: 'Admin', hr: 'HR', operator: 'Operator' }[state.session.role]} • ${state.session.user}`;
 
       if (portal === 'kiosk') {
         document.getElementById('kioskView').classList.remove('hidden');
@@ -891,6 +1143,180 @@
 
     function getShiftById(id) {
       return state.shifts.find(s => s.id === id) || state.shifts.find(s => s.isDefault) || state.shifts[0];
+    }
+
+    // Stations
+    const NO_STATION = 'none'; // filter value for "Unassigned"
+
+    function getStationById(id) {
+      return state.stations.find(s => s.id === id) || null;
+    }
+
+    function stationName(id) {
+      return getStationById(id)?.name || 'Unassigned';
+    }
+
+    function stationLabel(id) {
+      const station = getStationById(id);
+      return station ? `${station.name} (${station.code})` : 'Unassigned';
+    }
+
+    function stationMatches(id, filter) {
+      return !filter || (filter === NO_STATION ? !getStationById(id) : id === filter);
+    }
+
+    // Where a check-in happened. Records from before stations existed use the employee's station.
+    function logStationId(log, employee) {
+      return log.stationId || employee?.stationId || '';
+    }
+
+    // The station this kiosk is locked to, or '' for HR and for operators without one
+    function kioskStationId() {
+      return state.session?.role === 'operator' ? state.session.stationId : '';
+    }
+
+    function sortedStations() {
+      return [...state.stations].sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    function stationOptions(stations) {
+      return stations.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} (${escapeHtml(s.code)})</option>`).join('');
+    }
+
+    // Inactive stations can't be chosen, but stay listed for a record that already has one
+    function assignableStations(currentId = '') {
+      return sortedStations().filter(s => s.status === 'Active' || s.id === currentId);
+    }
+
+    function populateStationSelects() {
+      const filterOptions = `<option value="">All Stations</option><option value="${NO_STATION}">Unassigned</option>${stationOptions(sortedStations())}`;
+      ['reportStation', 'empStationFilter', 'leaveStationFilter'].forEach(id => setOptions(id, filterOptions));
+      setOptions('bulkStationSelect', filterOptions);
+      const editing = state.employees.find(e => e.id === document.getElementById('empEditId').value);
+      setOptions('empStation', `<option value="">Unassigned</option>${stationOptions(assignableStations(editing?.stationId))}`);
+      setOptions('assignTo', stationOptions(assignableStations()) || '<option value="">Add a station first</option>');
+      const departments = [...new Set(state.employees.map(e => e.department).filter(Boolean))].sort();
+      setOptions('assignFrom', `
+        <option value="${NO_STATION}">Everyone unassigned</option>
+        <optgroup label="Department">${departments.map(d => `<option value="dept:${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('')}</optgroup>
+        <optgroup label="From station">${sortedStations().map(s => `<option value="stn:${escapeHtml(s.id)}">${escapeHtml(s.name)} (${escapeHtml(s.code)})</option>`).join('')}</optgroup>`);
+    }
+
+    function resetStationForm() {
+      ['stationEditId', 'stationCode', 'stationName', 'stationCity', 'stationAddress'].forEach(id => { document.getElementById(id).value = ''; });
+      document.getElementById('stationStatus').value = 'Active';
+      document.getElementById('stationDefault').checked = false;
+      document.getElementById('stationFormTitle').textContent = 'Add Station';
+    }
+
+    function editStation(id) {
+      const station = getStationById(id);
+      if (!station) return;
+      document.getElementById('stationEditId').value = station.id;
+      document.getElementById('stationCode').value = station.code;
+      document.getElementById('stationName').value = station.name;
+      document.getElementById('stationCity').value = station.city || '';
+      document.getElementById('stationAddress').value = station.address || '';
+      document.getElementById('stationStatus').value = station.status;
+      document.getElementById('stationDefault').checked = Boolean(station.isDefault);
+      document.getElementById('stationFormTitle').textContent = 'Edit Station';
+      document.getElementById('stationCode').focus();
+    }
+
+    function saveStation(e) {
+      e.preventDefault();
+      if (cloudIsLoading()) return;
+      const value = id => document.getElementById(id).value.trim();
+      const id = value('stationEditId');
+      const data = {
+        code: value('stationCode').toUpperCase(),
+        name: value('stationName'),
+        city: value('stationCity'),
+        address: value('stationAddress'),
+        status: value('stationStatus'),
+        isDefault: document.getElementById('stationDefault').checked
+      };
+      if (!data.code || !data.name) return showToast('Enter a code and a name', true);
+      const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+      // Imports match on code or name, so neither may point to two stations
+      const clash = state.stations.find(s => s.id !== id && [s.code, s.name].some(x => same(x, data.code) || same(x, data.name)));
+      if (clash) return showToast(`${clash.name} (${clash.code}) already uses that code or name`, true);
+      if (data.isDefault && data.status !== 'Active') return showToast('An inactive station cannot be preselected', true);
+      if (id && !getStationById(id)) return showToast('This station was deleted by someone else', true);
+
+      if (data.isDefault) state.stations.forEach(s => { s.isDefault = false; });
+      if (id) state.stations = state.stations.map(s => (s.id === id ? { ...s, ...data } : s));
+      else state.stations.push({ id: 'STN-' + Date.now(), ...data });
+      saveState();
+      resetStationForm();
+      populateStationSelects();
+      renderStationsTable();
+      showToast('Station saved');
+    }
+
+    function deleteStation(id) {
+      if (cloudIsLoading()) return;
+      const station = getStationById(id);
+      if (!station) return;
+      const staff = state.employees.filter(e => e.stationId === id).length;
+      if (staff) return showToast(`Move the ${staff} employee(s) at ${station.name} to another station first`, true);
+      if (state.attendance.some(a => a.stationId === id || a.checkOutStationId === id)) {
+        return showToast(`${station.name} has past check-ins. Set it to Inactive instead, so reports stay correct.`, true);
+      }
+      if (!confirm(`Delete ${station.name}? This cannot be undone.`)) return;
+      state.stations = state.stations.filter(s => s.id !== id);
+      saveState();
+      resetStationForm();
+      populateStationSelects();
+      renderStationsTable();
+      showToast('Station deleted');
+    }
+
+    function renderStationsTable() {
+      const body = document.getElementById('stationsTableBody');
+      if (!state.stations.length) {
+        body.innerHTML = '<tr><td colspan="5" class="py-8 text-center text-slate-400">No stations yet. Add the first one.</td></tr>';
+        return;
+      }
+      body.innerHTML = sortedStations().map(s => {
+        const staff = state.employees.filter(e => e.stationId === s.id);
+        const details = [s.city, s.address].filter(Boolean).join(' • ');
+        return `
+          <tr>
+            <td class="py-2.5 pr-3 font-mono text-xs font-semibold text-indigo-700">${escapeHtml(s.code)}</td>
+            <td class="py-2.5 px-3">
+              <span class="font-medium text-slate-900">${escapeHtml(s.name)}</span>
+              ${s.isDefault ? '<span class="ml-1 text-xs px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">Default</span>' : ''}
+              ${details ? `<div class="text-xs text-slate-500 break-words">${escapeHtml(details)}</div>` : ''}
+            </td>
+            <td class="py-2.5 px-3 text-slate-600">${staff.filter(e => e.status === 'Active').length} of ${staff.length}</td>
+            <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold ${s.status === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-700'}">${escapeHtml(s.status)}</span></td>
+            <td class="py-2.5 pl-3 text-xs space-x-1 whitespace-nowrap">
+              <button type="button" data-action="edit" data-id="${escapeHtml(s.id)}" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 font-semibold">Edit</button>
+              <button type="button" data-action="delete" data-id="${escapeHtml(s.id)}" class="px-2 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold">Delete</button>
+            </td>
+          </tr>`;
+      }).join('');
+    }
+
+    function assignStation() {
+      if (cloudIsLoading()) return;
+      const from = document.getElementById('assignFrom').value;
+      const to = document.getElementById('assignTo').value;
+      if (!to) return showToast('Add a station first', true);
+      const inGroup = e => {
+        if (from.startsWith('dept:')) return e.department === from.slice(5);
+        if (from.startsWith('stn:')) return e.stationId === from.slice(4);
+        return !getStationById(e.stationId);
+      };
+      const staff = state.employees.filter(e => inGroup(e) && e.stationId !== to);
+      if (!staff.length) return showToast('Nobody to move', true);
+      if (!confirm(`Move ${staff.length} employee(s) to ${stationName(to)}?`)) return;
+      staff.forEach(e => { e.stationId = to; });
+      saveState();
+      populateStationSelects();
+      renderStationsTable();
+      showToast(`Moved ${staff.length} employee(s) to ${stationName(to)}`);
     }
 
     function nextEmployeeCode() {
@@ -928,6 +1354,8 @@
           </div>
           <p class="text-xs text-slate-600 mt-0.5">${escapeHtml(emp.code)} • ${escapeHtml(emp.department)}</p>
           <p class="text-xs text-slate-500">${escapeHtml(emp.designation)}</p>
+          <p class="text-xs text-slate-500">Station: ${escapeHtml(stationLabel(emp.stationId))}</p>
+          ${kioskStationId() && getStationById(emp.stationId) && emp.stationId !== kioskStationId() ? `<p class="text-xs font-semibold text-amber-700 mt-1">Visiting from another station. The check-in will be recorded here.</p>` : ''}
           <p class="text-xs text-indigo-600 font-medium mt-1">Shift: ${shift ? `${escapeHtml(shift.name)} (${escapeHtml(shift.start)} - ${escapeHtml(shift.end)})` : 'Default'}</p>
         </div>
       `;
@@ -948,7 +1376,8 @@
         employeeId: emp.id,
         date: today,
         checkIn: nowTimeStr(),
-        checkOut: ''
+        checkOut: '',
+        stationId: kioskStationId() || emp.stationId || ''
       });
       saveState();
       renderKioskLogs();
@@ -964,6 +1393,7 @@
       if (!rec) return showToast('No check-in found for today', true);
       if (rec.checkOut) return showToast('Already checked out today', true);
       rec.checkOut = nowTimeStr();
+      if (kioskStationId() && kioskStationId() !== rec.stationId) rec.checkOutStationId = kioskStationId();
       saveState();
       renderKioskLogs();
       showToast(`Checked out: ${emp.name}`);
@@ -972,11 +1402,15 @@
     function renderKioskLogs() {
       const today = getTodayISO();
       document.getElementById('kioskDateLabel').textContent = `Date: ${today}`;
-      const logs = state.attendance.filter(a => a.date === today);
+      const kioskStation = kioskStationId();
+      document.getElementById('kioskStation').textContent = kioskStation
+        ? (getStationById(kioskStation) ? `Station: ${stationLabel(kioskStation)}` : 'This kiosk\'s station was removed. Ask an admin to choose another.')
+        : '';
+      const logs = state.attendance.filter(a => a.date === today && (!kioskStation || [a.stationId, a.checkOutStationId].includes(kioskStation)));
       document.getElementById('kioskPresentCount').textContent = `${logs.length} Present`;
       const tbody = document.getElementById('kioskLogsBody');
       if (!logs.length) {
-        tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400">No check-ins recorded today.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-400">No check-ins recorded today.</td></tr>';
         return;
       }
       tbody.innerHTML = logs.map(a => {
@@ -988,6 +1422,7 @@
           <tr>
             <td class="py-2.5 pr-3 font-medium text-slate-900">${escapeHtml(emp.name)} <span class="text-xs text-slate-400">(${escapeHtml(emp.code)})</span></td>
             <td class="py-2.5 px-3 text-slate-600">${escapeHtml(emp.department)}</td>
+            <td class="py-2.5 px-3 text-slate-600">${escapeHtml(stationName(logStationId(a, emp)))}</td>
             <td class="py-2.5 px-3 font-mono text-xs">${escapeHtml(a.checkIn)}</td>
             <td class="py-2.5 px-3 font-mono text-xs">${escapeHtml(a.checkOut || '—')}</td>
             <td class="py-2.5 pl-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold ${isLate ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}">${isLate ? 'Late' : 'On Time'}</span></td>
@@ -998,7 +1433,7 @@
 
     // HR Tabs
     function switchHrTab(tab) {
-      const tabs = ['reports', 'employees', 'leaves', 'settings', 'security', 'users'];
+      const tabs = ['reports', 'employees', 'stations', 'leaves', 'settings', 'security', 'users'];
       tabs.forEach(t => {
         const cap = t.charAt(0).toUpperCase() + t.slice(1);
         const section = document.getElementById(`hrTab${cap}`);
@@ -1011,7 +1446,9 @@
         }
       });
       document.getElementById('tabUsers').classList.toggle('hidden', state.session?.role !== 'admin');
+      populateStationSelects();
       if (tab === 'reports') renderHrDashboard();
+      if (tab === 'stations') { resetStationForm(); renderStationsTable(); }
       if (tab === 'employees') { populateShiftSelects(); resetEmployeeForm(); renderEmployeeMaster(); }
       if (tab === 'leaves') { populateLeaveEmployeeSelect(); renderEmployeeLeaveBalances(); renderLeavesTable(); }
       if (tab === 'settings') { renderOffDayCheckboxes(); populateDepartmentFilter(); populateShiftSelects(); renderShiftsTable(); }
@@ -1024,16 +1461,16 @@
 
     async function loadUsers() {
       const body = document.getElementById('usersBody');
-      if (!users.length) body.innerHTML = '<tr><td colspan="4" class="py-6 text-center text-slate-400">Loading users…</td></tr>';
+      if (!users.length) body.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-400">Loading users…</td></tr>';
       try {
         users = (await AMSAuth.manageUsers('list')).users;
       } catch (error) {
         users = [];
-        body.innerHTML = `<tr><td colspan="4" class="py-6 text-center text-rose-600">${escapeHtml(error.message)}</td></tr>`;
+        body.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-rose-600">${escapeHtml(error.message)}</td></tr>`;
         return;
       }
       // Accounts without a role first
-      users.sort((a, b) => Boolean(a.role) - Boolean(b.role) || a.name.localeCompare(b.name));
+      users.sort((a, b) => Boolean(a.role) - Boolean(b.role) || (a.fullName || a.name).localeCompare(b.fullName || b.name));
       body.innerHTML = users.map(u => {
         const isSelf = u.name === state.session.user;
         const badge = u.disabled ? ['Disabled', 'bg-rose-100 text-rose-700'] : u.role ? null : ['No role', 'bg-amber-100 text-amber-800'];
@@ -1041,16 +1478,19 @@
         return `
           <tr>
             <td class="py-3 pr-3">
-              <span class="font-medium text-slate-900">${escapeHtml(u.name)}</span>${isSelf ? ' <span class="text-xs text-slate-400">(you)</span>' : ''}
+              <span class="font-medium text-slate-900">${escapeHtml(u.fullName || u.name)}</span>${isSelf ? ' <span class="text-xs text-slate-400">(you)</span>' : ''}
               ${badge ? `<span class="ml-1 px-2 py-0.5 rounded-full text-xs font-semibold ${badge[1]}">${badge[0]}</span>` : ''}
+              ${u.fullName ? `<div class="text-xs text-slate-500">${escapeHtml(u.name)}</div>` : ''}
             </td>
+            <td class="py-3 px-3 text-slate-600">${escapeHtml(u.department || '—')}</td>
+            <td class="py-3 px-3 text-slate-600">${u.role === 'operator' ? escapeHtml(u.stationId ? getStationById(u.stationId)?.name || 'Removed' : 'Any') : '—'}</td>
             <td class="py-3 px-3">
               <select data-user-role="${escapeHtml(u.id)}" aria-label="Role for ${escapeHtml(u.name)}" ${isSelf ? 'disabled' : ''} class="px-2 py-1.5 rounded-lg border border-slate-300 text-xs disabled:bg-slate-100">
                 ${[['', 'No access'], ['operator', 'Operator'], ['hr', 'HR'], ['admin', 'Admin']].map(([value, label]) => `<option value="${value}" ${value === (u.role || '') ? 'selected' : ''}>${label}</option>`).join('')}
               </select>
             </td>
             <td class="py-3 px-3 text-xs text-slate-600">${u.lastSignInAt ? escapeHtml(new Date(u.lastSignInAt).toLocaleString()) : 'Never'}</td>
-            <td class="py-3 pl-3 text-right whitespace-nowrap space-x-3">${isSelf ? '' : button('password', 'Set password', 'text-indigo-600') + button('disable', u.disabled ? 'Enable' : 'Disable', 'text-slate-600') + button('delete', 'Delete', 'text-rose-600')}</td>
+            <td class="py-3 pl-3 text-right whitespace-nowrap space-x-3">${button('edit', 'Edit', 'text-indigo-600')}${isSelf ? '' : button('password', 'Set password', 'text-indigo-600') + button('disable', u.disabled ? 'Enable' : 'Disable', 'text-slate-600') + button('delete', 'Delete', 'text-rose-600')}</td>
           </tr>`;
       }).join('');
     }
@@ -1068,16 +1508,31 @@
       }
     }
 
-    function openUserDialog(user = null) {
-      document.getElementById('userDialogTitle').textContent = user ? `Set password for ${user.name}` : 'Add User';
-      document.getElementById('userDialogId').value = user?.id || '';
-      document.querySelectorAll('[data-new-user]').forEach(el => el.classList.toggle('hidden', Boolean(user)));
-      document.getElementById('userName').required = !user;
-      document.getElementById('userName').value = '';
-      document.getElementById('userPassword').value = '';
-      document.getElementById('userRole').value = 'operator';
+    // mode: 'new', 'edit' (name and department) or 'password'
+    function openUserDialog(mode, user = null) {
+      const field = id => document.getElementById(id);
+      const label = user && (user.fullName || user.name);
+      const show = (group, visible) => document.querySelectorAll(`[${group}]`).forEach(el => el.classList.toggle('hidden', !visible));
+      field('userDialog').dataset.mode = mode;
+      field('userDialogTitle').textContent = { new: 'Add User', edit: `Edit ${label}`, password: `Set password for ${label}` }[mode];
+      field('userDialogId').value = user?.id || '';
+      show('data-new-user', mode === 'new');
+      show('data-user-password', mode !== 'edit');
+      field('userName').required = mode === 'new';
+      field('userFullName').required = mode !== 'password';
+      field('userPassword').required = mode !== 'edit';
+      field('userName').value = '';
+      field('userPassword').value = '';
+      field('userFullName').value = user?.fullName || '';
+      field('userDepartment').value = user?.department || '';
+      const departments = [...state.employees, ...users].map(x => x.department).filter(Boolean);
+      field('departmentOptions').innerHTML = [...new Set(departments)].sort().map(d => `<option value="${escapeHtml(d)}"></option>`).join('');
+      field('userStation').innerHTML = `<option value="">Any station</option>${stationOptions(assignableStations(user?.stationId))}`;
+      field('userStation').value = user?.stationId || '';
+      field('userRole').value = mode === 'new' ? 'operator' : user.role || '';
       updateUserDialogRole();
-      document.getElementById('userDialog').showModal();
+      show('data-user-details', mode !== 'password');
+      field('userDialog').showModal();
     }
 
     // Operators get a username; everyone else signs in with their email
@@ -1085,6 +1540,8 @@
       const isOperator = document.getElementById('userRole').value === 'operator';
       const input = document.getElementById('userName');
       document.getElementById('userNameLabel').textContent = isOperator ? 'Username *' : 'Email *';
+      const hasStation = isOperator && document.getElementById('userDialog').dataset.mode !== 'password';
+      document.getElementById('userStationField').classList.toggle('hidden', !hasStation);
       input.type = isOperator ? 'text' : 'email';
       input.title = isOperator ? '3 to 30 letters, numbers, dots, dashes or underscores' : '';
       if (isOperator) input.pattern = '[A-Za-z0-9][A-Za-z0-9._\\-]{1,28}[A-Za-z0-9]';
@@ -1093,11 +1550,17 @@
 
     async function submitUserDialog(e) {
       e.preventDefault();
-      const id = document.getElementById('userDialogId').value;
-      const password = document.getElementById('userPassword').value;
-      const saved = id
-        ? await changeUser('set_password', { id, password }, 'Password changed')
-        : await changeUser('create', { email: AMSAuth.toEmail(document.getElementById('userName').value), password, role: document.getElementById('userRole').value }, 'User added');
+      const value = id => document.getElementById(id).value;
+      const id = value('userDialogId');
+      const password = value('userPassword');
+      const details = { fullName: value('userFullName').trim(), department: value('userDepartment').trim(), stationId: value('userRole') === 'operator' ? value('userStation') : '' };
+      const mode = document.getElementById('userDialog').dataset.mode;
+      let saved;
+      if (mode === 'new') saved = await changeUser('create', { email: AMSAuth.toEmail(value('userName')), password, role: value('userRole'), ...details }, 'User added');
+      if (mode === 'edit') saved = await changeUser('set_details', { id, ...details }, 'User updated');
+      if (mode === 'password') saved = await changeUser('set_password', { id, password }, 'Password changed');
+      // Show an admin's change to their own details straight away
+      if (saved && mode === 'edit' && users.find(u => u.id === id)?.name === state.session.user) setSessionUser({ ...state.session, name: state.session.user, ...details });
       if (saved) document.getElementById('userDialog').close();
     }
 
@@ -1111,14 +1574,19 @@
         const button = event.target.closest('[data-user-action]');
         const user = button && users.find(u => u.id === button.dataset.id);
         if (!user) return;
-        if (button.dataset.userAction === 'password') openUserDialog(user);
+        if (button.dataset.userAction === 'edit') openUserDialog('edit', user);
+        if (button.dataset.userAction === 'password') openUserDialog('password', user);
         if (button.dataset.userAction === 'disable') changeUser('set_disabled', { id: user.id, disabled: !user.disabled }, user.disabled ? 'User enabled' : 'User disabled');
-        if (button.dataset.userAction === 'delete' && confirm(`Delete ${user.name}? They will lose access immediately.`)) changeUser('delete', { id: user.id }, 'User deleted');
+        if (button.dataset.userAction === 'delete' && confirm(`Delete ${user.fullName || user.name}? They will lose access immediately.`)) changeUser('delete', { id: user.id }, 'User deleted');
       });
     }
 
     function loadSecurityForm() {
-      document.getElementById('secEmail').textContent = state.session?.user || '';
+      const { user, fullName, department, role } = state.session;
+      document.getElementById('myFullName').value = fullName;
+      document.getElementById('myEmail').textContent = user;
+      document.getElementById('myDepartment').textContent = department || 'Not set';
+      document.getElementById('myRole').textContent = ROLE_LABELS[role];
       ['secPassword', 'secPasswordConfirm'].forEach(id => {
         const input = document.getElementById(id);
         input.value = '';
@@ -1126,14 +1594,30 @@
       });
     }
 
+    async function saveMyDetails(e) {
+      e.preventDefault();
+      const fullName = document.getElementById('myFullName').value.trim();
+      if (!fullName) return showToast('Enter your name', true);
+      try {
+        setSessionUser(await AMSAuth.updateSelf({ fullName }));
+        loadSecurityForm();
+        showToast('Name saved');
+      } catch (error) {
+        showToast(error.message, true);
+      }
+    }
+
     async function changePassword(e) {
       e.preventDefault();
       const password = document.getElementById('secPassword').value;
       if (password !== document.getElementById('secPasswordConfirm').value) return showToast('Passwords do not match', true);
-      const { error } = await (await AMSAuth.client()).auth.updateUser({ password });
-      if (error) return showToast(error.message, true);
-      loadSecurityForm();
-      showToast('Password changed');
+      try {
+        await AMSAuth.updateSelf({ password });
+        loadSecurityForm();
+        showToast('Password changed');
+      } catch (error) {
+        showToast(error.message, true);
+      }
     }
 
     // Employees
@@ -1158,6 +1642,8 @@
       document.getElementById('empJoining').value = getTodayISO();
       document.getElementById('empDepartment').value = '';
       document.getElementById('empDesignation').value = '';
+      populateStationSelects();
+      document.getElementById('empStation').value = state.stations.find(s => s.isDefault && s.status === 'Active')?.id || '';
       document.getElementById('empPhotoInput').value = '';
       state.pendingPhoto = '';
       document.getElementById('empPhotoPreview').src = 'https://placehold.co/64x64/e2e8f0/475569?text=EMP';
@@ -1175,7 +1661,8 @@
         joiningDate: document.getElementById('empJoining').value || getTodayISO(),
         department: document.getElementById('empDepartment').value.trim(),
         designation: document.getElementById('empDesignation').value.trim(),
-        shiftId: document.getElementById('empShift').value
+        shiftId: document.getElementById('empShift').value,
+        stationId: document.getElementById('empStation').value
       };
       if (editId) {
         const idx = state.employees.findIndex(x => x.id === editId);
@@ -1210,6 +1697,8 @@
       document.getElementById('empDepartment').value = emp.department;
       document.getElementById('empDesignation').value = emp.designation;
       document.getElementById('empShift').value = emp.shiftId || (state.shifts[0]?.id || '');
+      populateStationSelects();
+      document.getElementById('empStation').value = getStationById(emp.stationId) ? emp.stationId : '';
       state.pendingPhoto = emp.photo || '';
       document.getElementById('empPhotoPreview').src = safePhotoSource(emp.photo, emp.code);
     }
@@ -1226,12 +1715,14 @@
 
     function renderEmployeeMaster() {
       const q = (document.getElementById('empSearch')?.value || '').toLowerCase();
+      const station = document.getElementById('empStationFilter').value;
       const rows = state.employees.filter(e =>
-        [e.code, e.name, e.department, e.designation, e.cnic].some(v => String(v || '').toLowerCase().includes(q))
+        stationMatches(e.stationId, station) &&
+        [e.code, e.name, e.department, e.designation, e.cnic, stationLabel(e.stationId), getStationById(e.stationId)?.city].some(v => String(v || '').toLowerCase().includes(q))
       );
       const tbody = document.getElementById('employeeMasterBody');
       if (!rows.length) {
-        tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400">No employees in database. Add one or upload CSV.</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">${state.employees.length ? 'No employees match.' : 'No employees in database. Add one or upload CSV.'}</td></tr>`;
         return;
       }
       tbody.innerHTML = rows.map(e => {
@@ -1241,6 +1732,7 @@
             <td class="py-2.5 pr-3 font-mono text-xs font-semibold text-indigo-700">${escapeHtml(e.code)}</td>
             <td class="py-2.5 px-3 font-medium text-slate-900">${escapeHtml(e.name)}</td>
             <td class="py-2.5 px-3 text-xs text-slate-600">${escapeHtml(e.department)} • ${escapeHtml(e.designation)}</td>
+            <td class="py-2.5 px-3 text-xs ${getStationById(e.stationId) ? 'text-slate-600' : 'text-amber-700'}">${escapeHtml(stationName(e.stationId))}</td>
             <td class="py-2.5 px-3 text-xs text-slate-600">${shift ? escapeHtml(shift.name) : '—'}</td>
             <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold ${e.status === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${escapeHtml(e.status)}</span></td>
             <td class="py-2.5 pl-3 text-xs space-x-1 whitespace-nowrap">
@@ -1253,7 +1745,7 @@
     }
 
     function downloadSampleCSV() {
-      const csv = 'name,cnic,department,designation,joining_date,status\nAli Raza,35202-1234567-1,IT,Developer,2026-01-10,Active\nSara Khan,35202-7654321-2,HR,Executive,2026-02-01,Active';
+      const csv = 'name,cnic,department,designation,station,joining_date,status\nAli Raza,35202-1234567-1,IT,Developer,HQ,2026-01-10,Active\nSara Khan,35202-7654321-2,HR,Executive,HQ,2026-02-01,Active';
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -1273,6 +1765,7 @@
         const headers = lines[0].split(sep).map(h => h.trim().toLowerCase());
         const idx = name => headers.indexOf(name);
         let added = 0, skipped = 0;
+        const unknownStations = new Set();
         const defaultShiftId = state.shifts.find(s => s.isDefault)?.id || state.shifts[0]?.id || '';
         for (let i = 1; i < lines.length; i++) {
           const cols = lines[i].split(sep).map(c => c.trim());
@@ -1284,6 +1777,9 @@
             x.name.trim().toLowerCase() === name.trim().toLowerCase()
           );
           if (duplicate) { skipped++; continue; }
+          const stationText = idx('station') >= 0 ? cols[idx('station')] || '' : '';
+          const station = stationText && state.stations.find(s => s.status === 'Active' && [s.code, s.name].some(x => x.toLowerCase() === stationText.toLowerCase()));
+          if (stationText && !station) unknownStations.add(stationText);
           state.employees.push({
             id: 'EMP-' + Date.now() + '-' + i,
             code: nextEmployeeCode(),
@@ -1294,15 +1790,17 @@
             joiningDate: idx('joining_date') >= 0 ? cols[idx('joining_date')] || getTodayISO() : getTodayISO(),
             status: idx('status') >= 0 && /inactive/i.test(cols[idx('status')]) ? 'Inactive' : 'Active',
             shiftId: defaultShiftId,
+            stationId: station ? station.id : '',
             photo: ''
           });
           added++;
         }
         saveState();
+        const stationNote = unknownStations.size ? ` Left unassigned, as no active station matches: ${[...unknownStations].join(', ')}.` : '';
         const statusMsg = skipped > 0
           ? `Imported ${added} employees. Skipped ${skipped} duplicate(s).`
           : `Imported ${added} employees with auto-assigned codes.`;
-        document.getElementById('bulkUploadStatus').textContent = statusMsg;
+        document.getElementById('bulkUploadStatus').textContent = statusMsg + stationNote;
         resetEmployeeForm();
         renderEmployeeMaster();
         showToast(skipped > 0 ? `Imported ${added}, skipped ${skipped} duplicates` : `Imported ${added} employees`);
@@ -1311,26 +1809,17 @@
     }
 
     function exportEmployeesCSV() {
-      const headers = ['Employee Code', 'Name', 'CNIC', 'Department', 'Designation', 'Joining Date', 'Status'];
-      const rows = state.employees.map(e => [e.code, e.name, e.cnic, e.department, e.designation, e.joiningDate, e.status]);
-      const csv = [headers, ...rows].map(r => r.map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(',')).join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `employees_${getTodayISO()}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      downloadCSV(`employees_${getTodayISO()}.csv`, [
+        ['Employee Code', 'Name', 'CNIC', 'Department', 'Designation', 'Station', 'Station Code', 'Joining Date', 'Status'],
+        ...state.employees.map(e => [e.code, e.name, e.cnic, e.department, e.designation, stationName(e.stationId), getStationById(e.stationId)?.code, e.joiningDate, e.status])
+      ]);
     }
 
     // Leave Management
     function populateLeaveEmployeeSelect() {
-      const sel = document.getElementById('leaveEmployeeId');
-      sel.innerHTML = state.employees.length
-        ? state.employees.map(e => `<option value="${escapeHtml(e.id)}">${escapeHtml(e.code)} — ${escapeHtml(e.name)}</option>`).join('')
-        : '<option value="">No employees available</option>';
+      setOptions('leaveEmployeeId', state.employees.length
+        ? state.employees.map(e => `<option value="${escapeHtml(e.id)}">${escapeHtml(e.code)} — ${escapeHtml(e.name)}${getStationById(e.stationId) ? ` [${escapeHtml(getStationById(e.stationId).code)}]` : ''}</option>`).join('')
+        : '<option value="">No employees available</option>');
       if (!document.getElementById('leaveDate').value) document.getElementById('leaveDate').value = getTodayISO();
     }
 
@@ -1403,7 +1892,11 @@
 
     function renderLeavesTable() {
       const monthFilter = document.getElementById('leaveFilterMonth')?.value || '';
-      const list = state.leaves.filter(l => !monthFilter || l.date.startsWith(monthFilter));
+      const station = document.getElementById('leaveStationFilter').value;
+      const list = state.leaves.filter(l =>
+        (!monthFilter || l.date.startsWith(monthFilter)) &&
+        stationMatches(state.employees.find(e => e.id === l.employeeId)?.stationId, station)
+      );
       const tbody = document.getElementById('leavesTableBody');
       if (!list.length) {
         tbody.innerHTML = '<tr><td colspan="5" class="py-8 text-center text-slate-400">No leave records found.</td></tr>';
@@ -1437,24 +1930,15 @@
 
     function populateShiftSelects() {
       const opts = state.shifts.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} (${escapeHtml(s.start)}-${escapeHtml(s.end)})</option>`).join('');
-      const empShift = document.getElementById('empShift');
-      const bulkShift = document.getElementById('bulkShiftSelect');
-      if (empShift) empShift.innerHTML = opts;
-      if (bulkShift) bulkShift.innerHTML = opts;
+      setOptions('empShift', opts);
+      setOptions('bulkShiftSelect', opts);
     }
 
     function populateDepartmentFilter() {
       const depts = [...new Set(state.employees.map(e => e.department).filter(Boolean))];
-      const repDept = document.getElementById('reportDepartment');
-      const bulkDept = document.getElementById('bulkDeptSelect');
-      if (repDept) {
-        const cur = repDept.value;
-        repDept.innerHTML = '<option value="">All Departments</option>' + depts.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
-        repDept.value = cur;
-      }
-      if (bulkDept) {
-        bulkDept.innerHTML = depts.length ? depts.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('') : '<option value="">No departments</option>';
-      }
+      const opts = '<option value="">All Departments</option>' + depts.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+      setOptions('reportDepartment', opts);
+      setOptions('bulkDeptSelect', opts);
     }
 
     function saveShift(e) {
@@ -1527,11 +2011,15 @@
     function bulkAssignShift() {
       if (cloudIsLoading()) return;
       const dept = document.getElementById('bulkDeptSelect').value;
+      const station = document.getElementById('bulkStationSelect').value;
       const shiftId = document.getElementById('bulkShiftSelect').value;
-      if (!dept || !shiftId) return;
-      state.employees.forEach(e => { if (e.department === dept) e.shiftId = shiftId; });
+      if (!shiftId) return;
+      const staff = state.employees.filter(e => (!dept || e.department === dept) && stationMatches(e.stationId, station));
+      if (!staff.length) return showToast('No employees match', true);
+      if (!confirm(`Assign ${getShiftById(shiftId).name} to ${staff.length} employee(s)?`)) return;
+      staff.forEach(e => { e.shiftId = shiftId; });
       saveState();
-      showToast(`Assigned shift to ${dept}`);
+      showToast(`Assigned shift to ${staff.length} employee(s)`);
     }
 
     // Reports & Dashboard
@@ -1570,9 +2058,12 @@
       document.getElementById('reportType').value = 'daily';
       document.getElementById('reportDate').value = getTodayISO();
       document.getElementById('reportDepartment').value = '';
+      document.getElementById('reportStation').value = '';
       document.getElementById('reportSearch').value = '';
       onReportTypeChange();
     }
+
+    let shownReport = { name: 'attendance', rows: [] }; // what Export CSV saves
 
     function renderHrDashboard() {
       populateDepartmentFilter();
@@ -1582,10 +2073,14 @@
       const dept = document.getElementById('reportDepartment').value;
       const q = (document.getElementById('reportSearch').value || '').toLowerCase();
       const type = document.getElementById('reportType').value;
+      const station = document.getElementById('reportStation').value;
+      const employeeOf = log => state.employees.find(e => e.id === log.employeeId);
 
-      const activeEmps = state.employees.filter(e => e.status === 'Active');
-      const dayLogs = state.attendance.filter(a => a.date === date);
-      const presentIds = new Set(dayLogs.map(a => a.employeeId));
+      renderStationBreakdown(date, station);
+      const activeEmps = state.employees.filter(e => e.status === 'Active' && stationMatches(e.stationId, station));
+      const allDayLogs = state.attendance.filter(a => a.date === date);
+      const dayLogs = allDayLogs.filter(a => stationMatches(logStationId(a, employeeOf(a)), station));
+      const presentIds = new Set(allDayLogs.map(a => a.employeeId));
       const lateLogs = dayLogs.filter(a => {
         const emp = state.employees.find(e => e.id === a.employeeId);
         const shift = emp ? getShiftById(emp.shiftId) : null;
@@ -1605,22 +2100,22 @@
 
       const filteredEmps = state.employees.filter(e =>
         (!dept || e.department === dept) &&
-        (!q || [e.code, e.name, e.department, e.cnic].some(v => String(v || '').toLowerCase().includes(q)))
+        (!q || [e.code, e.name, e.department, e.cnic, stationLabel(e.stationId)].some(v => String(v || '').toLowerCase().includes(q)))
       );
 
       if (type === 'summary') {
         titleEl.textContent = 'Attendance Summary';
-        thead.innerHTML = '<tr><th class="py-3 px-4">Code</th><th class="py-3 px-4">Employee</th><th class="py-3 px-4">Department</th><th class="py-3 px-4">Present Days</th><th class="py-3 px-4">Absent Days</th><th class="py-3 px-4">Leaves (A/S/H)</th><th class="py-3 px-4">Late</th></tr>';
+        thead.innerHTML = '<tr><th class="py-3 px-4">Code</th><th class="py-3 px-4">Employee</th><th class="py-3 px-4">Department</th><th class="py-3 px-4">Station</th><th class="py-3 px-4">Present Days</th><th class="py-3 px-4">Absent Days</th><th class="py-3 px-4">Leaves (A/S/H)</th><th class="py-3 px-4">Late</th></tr>';
         const start = document.getElementById('summaryStartDate').value || date;
         const end = document.getElementById('summaryEndDate').value || date;
         const dates = [];
         const cur = new Date(start + 'T00:00:00');
         const endD = new Date(end + 'T00:00:00');
         while (cur <= endD && dates.length < 366) {
-          dates.push(cur.toISOString().slice(0, 10));
+          dates.push(toISODate(cur));
           cur.setDate(cur.getDate() + 1);
         }
-        const rows = filteredEmps.map(e => {
+        const rows = filteredEmps.filter(e => stationMatches(e.stationId, station)).map(e => {
           const shift = getShiftById(e.shiftId);
           const offDays = new Set(shift?.offDays || [0]);
           const empAtt = state.attendance.filter(a => a.employeeId === e.id && dates.includes(a.date));
@@ -1639,30 +2134,40 @@
           return { e, presentDays, absentDays, aCount, sCount, hCount, lateCount };
         });
         countEl.textContent = `${rows.length} employees`;
+        shownReport = {
+          name: `attendance_summary_${start}_to_${end}`,
+          rows: [
+            ['Employee Code', 'Name', 'Department', 'Station', 'Present Days', 'Absent Days', 'Annual Leaves', 'Short Leaves', 'Half Days', 'Late'],
+            ...rows.map(r => [r.e.code, r.e.name, r.e.department, stationName(r.e.stationId), r.presentDays, r.absentDays, r.aCount, r.sCount, r.hCount, r.lateCount])
+          ]
+        };
         tbody.innerHTML = rows.length ? rows.map(r => `
           <tr>
             <td class="py-3 px-4 font-mono text-xs font-semibold text-indigo-700">${escapeHtml(r.e.code)}</td>
             <td class="py-3 px-4 font-medium text-slate-900">${escapeHtml(r.e.name)}</td>
             <td class="py-3 px-4 text-slate-600">${escapeHtml(r.e.department)}</td>
+            <td class="py-3 px-4 text-slate-600">${escapeHtml(stationName(r.e.stationId))}</td>
             <td class="py-3 px-4 font-semibold text-emerald-700">${r.presentDays}</td>
             <td class="py-3 px-4 font-semibold text-rose-700">${r.absentDays}</td>
             <td class="py-3 px-4 text-xs">${r.aCount}/${r.sCount}/${r.hCount}</td>
             <td class="py-3 px-4 text-amber-700 font-semibold">${r.lateCount}</td>
           </tr>
-        `).join('') : '<tr><td colspan="7" class="py-8 text-center text-slate-400">No records found.</td></tr>';
+        `).join('') : '<tr><td colspan="8" class="py-8 text-center text-slate-400">No records found.</td></tr>';
         return;
       }
 
-      thead.innerHTML = '<tr><th class="py-3 px-4">Code</th><th class="py-3 px-4">Employee</th><th class="py-3 px-4">Department</th><th class="py-3 px-4">Check-In</th><th class="py-3 px-4">Check-Out</th><th class="py-3 px-4">Status</th></tr>';
+      thead.innerHTML = '<tr><th class="py-3 px-4">Code</th><th class="py-3 px-4">Employee</th><th class="py-3 px-4">Department</th><th class="py-3 px-4">Station</th><th class="py-3 px-4">Check-In</th><th class="py-3 px-4">Check-Out</th><th class="py-3 px-4">Status</th></tr>';
       let rows = [];
       if (type === 'absent') {
         titleEl.textContent = `Absent Employees (${date})`;
-        rows = filteredEmps.filter(e => e.status === 'Active' && !state.attendance.some(a => a.employeeId === e.id && a.date === date)).map(e => ({ e, checkIn: '—', checkOut: '—', status: 'Absent', badge: 'bg-rose-100 text-rose-700' }));
+        rows = filteredEmps.filter(e => e.status === 'Active' && stationMatches(e.stationId, station) && !state.attendance.some(a => a.employeeId === e.id && a.date === date)).map(e => ({ e, station: stationName(e.stationId), checkIn: '—', checkOut: '—', status: 'Absent', badge: 'bg-rose-100 text-rose-700' }));
       } else {
         titleEl.textContent = type === 'late' ? `Late Comers (${date})` : type === 'early' ? `Early Check-out (${date})` : type === 'missing' ? `Missing Check-out (${date})` : `Daily Attendance (${date})`;
-        state.attendance.filter(a => a.date === date).forEach(a => {
-          const e = filteredEmps.find(x => x.id === a.employeeId);
-          if (!e) return;
+        dayLogs.forEach(a => {
+          const e = employeeOf(a);
+          if (!e || (dept && e.department !== dept)) return;
+          // Search the station shown in the row, which for visiting staff is not their own
+          if (q && ![e.code, e.name, e.department, e.cnic, stationLabel(logStationId(a, e))].some(v => String(v || '').toLowerCase().includes(q))) return;
           const shift = getShiftById(e.shiftId);
           const isLate = shift && a.checkIn > shift.grace;
           const isEarly = a.checkOut && shift && a.checkOut < shift.end;
@@ -1672,39 +2177,68 @@
           if (type === 'missing' && !isMissing) return;
           const status = isLate ? 'Late' : isMissing ? 'Missing Out' : isEarly ? 'Early Out' : 'Present';
           const badge = isLate ? 'bg-amber-100 text-amber-700' : isMissing ? 'bg-slate-200 text-slate-700' : 'bg-emerald-100 text-emerald-700';
-          rows.push({ e, checkIn: a.checkIn, checkOut: a.checkOut || '—', status, badge });
+          const place = stationName(logStationId(a, e)) + (a.checkOutStationId && a.checkOutStationId !== logStationId(a, e) ? ` (out: ${stationName(a.checkOutStationId)})` : '');
+          rows.push({ e, station: place, checkIn: a.checkIn, checkOut: a.checkOut || '—', status, badge });
         });
       }
       countEl.textContent = `${rows.length} records`;
+      shownReport = {
+        name: `attendance_${type}_${date}`,
+        rows: [
+          ['Date', 'Employee Code', 'Name', 'Department', 'Station', 'Check-In', 'Check-Out', 'Status'],
+          ...rows.map(r => [date, r.e.code, r.e.name, r.e.department, r.station, r.checkIn.replace('—', ''), r.checkOut.replace('—', ''), r.status])
+        ]
+      };
       tbody.innerHTML = rows.length ? rows.map(r => `
         <tr>
           <td class="py-3 px-4 font-mono text-xs font-semibold text-indigo-700">${escapeHtml(r.e.code)}</td>
           <td class="py-3 px-4 font-medium text-slate-900">${escapeHtml(r.e.name)}</td>
           <td class="py-3 px-4 text-slate-600">${escapeHtml(r.e.department)}</td>
+          <td class="py-3 px-4 text-slate-600">${escapeHtml(r.station)}</td>
           <td class="py-3 px-4 font-mono text-xs">${escapeHtml(r.checkIn)}</td>
           <td class="py-3 px-4 font-mono text-xs">${escapeHtml(r.checkOut)}</td>
           <td class="py-3 px-4"><span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${r.badge}">${escapeHtml(r.status)}</span></td>
         </tr>
-      `).join('') : '<tr><td colspan="6" class="py-8 text-center text-slate-400">No records match the current filter.</td></tr>';
+      `).join('') : '<tr><td colspan="7" class="py-8 text-center text-slate-400">No records match the current filter.</td></tr>';
     }
 
+    function renderStationBreakdown(date, selected) {
+      document.getElementById('stationBreakdownTitle').textContent = `Stations (${date})`;
+      const active = state.employees.filter(e => e.status === 'Active');
+      const logs = state.attendance.filter(a => a.date === date)
+        .map(log => ({ log, employee: state.employees.find(e => e.id === log.employeeId) }))
+        .filter(x => x.employee);
+      const presentIds = new Set(logs.map(x => x.employee.id));
+      const rows = [...sortedStations(), { id: NO_STATION, name: 'Unassigned', status: 'Active' }].map(s => {
+        const staff = active.filter(e => stationMatches(e.stationId, s.id));
+        const here = logs.filter(x => stationMatches(logStationId(x.log, x.employee), s.id));
+        const attended = staff.filter(e => presentIds.has(e.id)).length;
+        return {
+          ...s,
+          staff: staff.length,
+          present: here.length,
+          visiting: here.filter(x => !stationMatches(x.employee.stationId, s.id)).length,
+          late: here.filter(x => x.log.checkIn > getShiftById(x.employee.shiftId)?.grace).length,
+          absent: staff.length - attended,
+          rate: staff.length ? `${Math.round((attended / staff.length) * 100)}%` : '—'
+        };
+      }).filter(r => r.staff || r.present || (r.status === 'Active' && r.id !== NO_STATION));
+      document.getElementById('stationBreakdownBody').innerHTML = rows.map(r => `
+        <tr class="${r.id === selected ? 'bg-indigo-50' : ''}">
+          <td class="py-2.5 px-4"><button type="button" data-station="${escapeHtml(r.id)}" aria-pressed="${r.id === selected}" class="text-left font-semibold text-indigo-700 hover:underline">${escapeHtml(r.name)}</button></td>
+          <td class="py-2.5 px-4 text-slate-600">${r.staff}</td>
+          <td class="py-2.5 px-4 font-semibold text-emerald-700">${r.present}</td>
+          <td class="py-2.5 px-4 text-slate-600">${r.visiting}</td>
+          <td class="py-2.5 px-4 font-semibold text-amber-700">${r.late}</td>
+          <td class="py-2.5 px-4 font-semibold text-rose-700">${r.absent}</td>
+          <td class="py-2.5 px-4 text-slate-600">${r.rate}</td>
+        </tr>`).join('');
+    }
+
+    // Saves the report exactly as filtered on screen
     function exportCSV() {
-      const date = document.getElementById('reportDate').value || getTodayISO();
-      const headers = ['Date', 'Employee Code', 'Name', 'Department', 'Check-In', 'Check-Out'];
-      const rows = state.attendance.filter(a => a.date === date).map(a => {
-        const e = state.employees.find(x => x.id === a.employeeId);
-        return [a.date, e?.code || '', e?.name || '', e?.department || '', a.checkIn, a.checkOut || ''];
-      });
-      const csv = [headers, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `attendance_${date}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      renderHrDashboard();
+      downloadCSV(`${shownReport.name}.csv`, shownReport.rows);
     }
 
     setInterval(() => {
@@ -1722,6 +2256,8 @@
         // Ignore it on the login form, where it would wipe the message being shown
         AMSAuth.onSignedOut(() => { if (state.session) location.replace('index.html'); });
         if (user?.role) await startSession(user);
+        // Kiosks stay open for days, so check now and then for a changed station or role
+        setInterval(() => checkForAccountChange().catch(() => {}), 5 * 60 * 1000);
       } catch (error) {
         console.error('Attendance page startup failed:', error);
         setCloudStatus(`Page startup error: ${error.message}`, false, false);

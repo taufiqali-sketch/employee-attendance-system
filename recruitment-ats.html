@@ -139,11 +139,10 @@
             <span id="activePosMeta" class="text-xs text-slate-500"></span>
           </div>
           <h2 id="activePosTitle" class="text-xl sm:text-2xl font-bold text-slate-900">All Positions</h2>
-          <p id="activePosNotes" class="text-xs text-slate-500 hidden"></p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <div id="hiringSummaryPill" class="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700"></div>
-          <div id="activePosActions" class="flex items-center gap-2"></div>
+          <div id="activePosActions" class="flex flex-wrap items-center gap-2"></div>
         </div>
       </div>
 
@@ -251,8 +250,8 @@
           </div>
         </div>
         <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">Role Notes / Requirements</label>
-          <textarea id="posNotes" rows="2" class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-indigo-500" placeholder="Key requirements, salary band, hiring urgency..."></textarea>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Job Description</label>
+          <textarea id="posNotes" rows="5" class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-indigo-500" placeholder="Key requirements, salary band, hiring urgency..."></textarea>
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" data-close-modal="positionModal" class="px-4 py-2 rounded-xl text-sm font-medium border border-slate-200 text-slate-700 hover:bg-slate-50">Cancel</button>
@@ -260,6 +259,25 @@
         </div>
       </form>
     </div>
+  </div>
+
+  <!-- Job Description Modal -->
+  <div id="jdModal" role="dialog" aria-modal="true" aria-labelledby="jdTitle" class="fixed inset-0 z-[60] drawer-backdrop hidden items-center justify-center p-4">
+    <form id="jdForm" class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100">
+        <p class="text-xs font-semibold text-slate-500">Job Description</p>
+        <h3 id="jdTitle" class="text-base font-bold text-slate-900 break-words"></h3>
+      </div>
+      <div class="p-5 overflow-y-auto scroll-thin">
+        <p id="jdText" class="text-sm text-slate-700 whitespace-pre-wrap break-words"></p>
+        <textarea id="jdInput" aria-labelledby="jdTitle" rows="14" class="hidden w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"></textarea>
+      </div>
+      <div class="px-5 py-4 border-t border-slate-100 flex justify-end gap-2">
+        <button id="jdCloseBtn" type="button" class="px-4 py-2 rounded-xl text-sm font-medium border border-slate-200 text-slate-700 hover:bg-slate-50">Close</button>
+        <button id="jdEditBtn" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700">Edit</button>
+        <button id="jdSaveBtn" type="submit" class="hidden px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700">Save</button>
+      </div>
+    </form>
   </div>
 
   <!-- Positions Management Modal -->
@@ -1115,7 +1133,6 @@
         const deptEl = document.getElementById('activePosDept');
         const statusEl = document.getElementById('activePosStatusBadge');
         const metaEl = document.getElementById('activePosMeta');
-        const notesEl = document.getElementById('activePosNotes');
         const actionsEl = document.getElementById('activePosActions');
         const summaryEl = document.getElementById('hiringSummaryPill');
 
@@ -1132,7 +1149,6 @@
           deptEl.textContent = 'All Departments';
           statusEl.classList.add('hidden');
           metaEl.textContent = `${state.data.positions.length} requisitions • ${totalHeadcount} total headcount`;
-          notesEl.classList.add('hidden');
           actionsEl.innerHTML = '';
           summaryEl.textContent = `Selection Rate: ${rate}% (${onboarded}/${pool.length})`;
           return;
@@ -1152,22 +1168,17 @@
         statusEl.classList.remove('hidden');
         metaEl.textContent = `${pos.location || 'Onsite'} • Headcount: ${pos.headcount || 1}`;
 
-        if (pos.notes) {
-          notesEl.textContent = pos.notes;
-          notesEl.classList.remove('hidden');
-        } else {
-          notesEl.classList.add('hidden');
-        }
-
         const targetHc = Number(pos.headcount) || 1;
         summaryEl.textContent = `Filled: ${onboarded}/${targetHc} headcount (${rate}% yield)`;
 
         actionsEl.innerHTML = `
+          <button type="button" id="viewJdBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700">Job Description</button>
           <button type="button" id="togglePosStatusBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 hover:bg-slate-50 text-slate-700">${pos.status === 'Open' ? 'Close Role' : 'Reopen Role'}</button>
           <button type="button" id="editActivePosBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 hover:bg-slate-50 text-slate-700">Edit</button>
           <button type="button" id="deleteActivePosBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-rose-200 hover:bg-rose-50 text-rose-600">Delete</button>
         `;
 
+        document.getElementById('viewJdBtn').addEventListener('click', () => openJdModal(pos.id));
         document.getElementById('togglePosStatusBtn').addEventListener('click', () => {
           pos.status = pos.status === 'Open' ? 'Closed' : 'Open';
           saveState();
@@ -1372,9 +1383,9 @@
                   <span class="text-xs font-semibold px-2 py-0.5 rounded-full ${p.status === 'Open' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-700'}">${escapeHtml(p.status)}</span>
                 </div>
                 <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(p.department || 'General')} • ${escapeHtml(p.location || 'Onsite')} • Headcount: ${p.headcount || 1} • ${count} CVs</p>
-                ${p.notes ? `<p class="text-xs text-slate-600 mt-1">${escapeHtml(p.notes)}</p>` : ''}
               </div>
               <div class="flex items-center gap-2 flex-wrap">
+                <button type="button" data-jd-pos="${p.id}" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-indigo-200 text-indigo-700 hover:bg-indigo-50">Job Description</button>
                 <button type="button" data-bulk-pos="${p.id}" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100">Bulk Upload CVs</button>
                 <button type="button" data-toggle-pos="${p.id}" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 hover:bg-slate-50">${p.status === 'Open' ? 'Close' : 'Reopen'}</button>
                 <button type="button" data-edit-pos="${p.id}" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-indigo-200 text-indigo-700 hover:bg-indigo-50">Edit</button>
@@ -1383,6 +1394,10 @@
             </div>
           `;
         }).join('');
+
+        body.querySelectorAll('[data-jd-pos]').forEach((btn) => {
+          btn.addEventListener('click', () => openJdModal(btn.getAttribute('data-jd-pos')));
+        });
 
         body.querySelectorAll('[data-bulk-pos]').forEach((btn) => {
           btn.addEventListener('click', () => {
@@ -1444,6 +1459,52 @@
         modal.classList.remove('hidden');
         modal.classList.add('flex');
       }
+
+      // Job Description modal: read first, Edit switches to a text box
+      let jdPositionId = null;
+
+      function openJdModal(posId) {
+        jdPositionId = posId;
+        setJdEditing(false);
+        openModal('jdModal');
+      }
+
+      function setJdEditing(editing) {
+        const pos = getPositionById(jdPositionId);
+        if (!pos) return closeModal('jdModal');
+        const text = document.getElementById('jdText');
+        const input = document.getElementById('jdInput');
+        document.getElementById('jdTitle').textContent = pos.title;
+        text.textContent = pos.notes || 'No job description yet. Click Edit to add one.';
+        text.classList.toggle('hidden', editing);
+        input.classList.toggle('hidden', !editing);
+        document.getElementById('jdEditBtn').classList.toggle('hidden', editing);
+        document.getElementById('jdSaveBtn').classList.toggle('hidden', !editing);
+        input.value = pos.notes || '';
+        input.defaultValue = input.value;
+        if (editing) input.focus();
+      }
+
+      document.getElementById('jdEditBtn').addEventListener('click', () => setJdEditing(true));
+      document.getElementById('jdCloseBtn').addEventListener('click', () => {
+        const input = document.getElementById('jdInput');
+        if (input.value !== input.defaultValue && !window.confirm('Close without saving your changes?')) return;
+        closeModal('jdModal');
+      });
+      document.getElementById('jdForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const pos = getPositionById(jdPositionId);
+        if (!pos) {
+          closeModal('jdModal');
+          showToast('This position was deleted.', 'error');
+          return;
+        }
+        pos.notes = document.getElementById('jdInput').value.trim();
+        saveState();
+        renderAll();
+        setJdEditing(false);
+        showToast('Job description saved.', 'success');
+      });
 
       function deletePosition(posId) {
         const count = state.data.candidates.filter((c) => c.positionId === posId).length;
@@ -2246,7 +2307,7 @@
           return;
         }
         AMSAuth.onSignedOut(() => location.replace('index.html?next=recruitment'));
-        document.getElementById('atsUser').textContent = user.name;
+        document.getElementById('atsUser').textContent = user.fullName || user.name;
         loadState();
         renderAll();
         document.body.classList.remove('invisible');

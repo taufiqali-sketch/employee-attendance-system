@@ -12,7 +12,7 @@ alter table public.ams_records
 
 alter table public.ams_records
   add constraint ams_records_kind_check
-  check (kind in ('employees', 'attendance', 'leaves', 'shifts', 'ats_positions', 'ats_candidates'));
+  check (kind in ('employees', 'attendance', 'leaves', 'shifts', 'stations', 'ats_positions', 'ats_candidates'));
 
 create unique index if not exists ams_one_checkin_per_employee_per_day
   on public.ams_records ((record->>'employeeId'), (record->>'date'))
@@ -21,6 +21,15 @@ create unique index if not exists ams_one_checkin_per_employee_per_day
 create unique index if not exists ams_unique_employee_code
   on public.ams_records ((record->>'code'))
   where kind = 'employees';
+
+create unique index if not exists ams_unique_station_code
+  on public.ams_records (upper(record->>'code'))
+  where kind = 'stations';
+
+-- One station to start from; the rest are added in the Stations tab
+insert into public.ams_records (kind, id, record)
+select 'stations', 'STN-HQ', '{"id": "STN-HQ", "code": "HQ", "name": "Head Office", "city": "", "address": "", "status": "Active", "isDefault": true}'
+where not exists (select 1 from public.ams_records where kind = 'stations');
 
 alter table public.ams_records enable row level security;
 
@@ -48,6 +57,22 @@ $$;
 revoke all on function private.app_role() from public, anon;
 grant execute on function private.app_role() to authenticated;
 
+-- The station an operator account is locked to, or null if it may record for any station
+create or replace function private.app_station()
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select nullif(u.raw_app_meta_data ->> 'station_id', '')
+  from auth.users u
+  where u.id = (select auth.uid())
+$$;
+
+revoke all on function private.app_station() from public, anon;
+grant execute on function private.app_station() to authenticated;
+
 drop policy if exists "Public can read shared attendance records" on public.ams_records;
 drop policy if exists "Public can add shared attendance records" on public.ams_records;
 drop policy if exists "Public can change shared attendance records" on public.ams_records;
@@ -67,10 +92,12 @@ create policy "Operators can read kiosk records"
   on public.ams_records for select to authenticated
   using (
     (select private.app_role()) = 'operator'
-    and kind in ('employees', 'attendance', 'shifts')
+    and kind in ('employees', 'attendance', 'shifts', 'stations')
   );
 
 -- Kiosks may only write around today; a day either side covers time zones and night shifts.
+-- A kiosk locked to a station must put that station on the check-in or the check-out. Saving a
+-- check-out is an upsert, so both the insert and the update rule apply to it.
 drop policy if exists "Operators can check in" on public.ams_records;
 create policy "Operators can check in"
   on public.ams_records for insert to authenticated
@@ -78,6 +105,10 @@ create policy "Operators can check in"
     (select private.app_role()) = 'operator'
     and kind = 'attendance'
     and record ->> 'date' between (current_date - 1)::text and (current_date + 1)::text
+    and (
+      (select private.app_station()) is null
+      or (select private.app_station()) in (record ->> 'stationId', record ->> 'checkOutStationId')
+    )
   );
 
 drop policy if exists "Operators can check out" on public.ams_records;
@@ -92,6 +123,10 @@ create policy "Operators can check out"
     (select private.app_role()) = 'operator'
     and kind = 'attendance'
     and record ->> 'date' between (current_date - 1)::text and (current_date + 1)::text
+    and (
+      (select private.app_station()) is null
+      or (select private.app_station()) in (record ->> 'stationId', record ->> 'checkOutStationId')
+    )
   );
 
 -- CV files: private bucket, HR only

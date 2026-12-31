@@ -10,7 +10,7 @@ window.AMSAuth = (() => {
   const LIBRARY_HASH = 'sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p';
   const PAGE_SIZE = 1000;
   // Copies of shared data kept in this browser, removed on sign-out
-  const CACHE_PREFIXES = ['ams_employees_', 'ams_attendance_', 'ams_leaves_', 'ams_shifts_', 'ams_session_', 'ams_auth_', 'recruitment_ats_'];
+  const CACHE_PREFIXES = ['ams_employees_', 'ams_attendance_', 'ams_leaves_', 'ams_shifts_', 'ams_stations_', 'ams_session_', 'ams_auth_', 'recruitment_ats_'];
 
   // Operators sign in with a username. Supabase accounts need an email-shaped ID, so the
   // username gets this ending. No mail is ever sent to it.
@@ -65,11 +65,18 @@ window.AMSAuth = (() => {
     return clientPromise;
   }
 
-  // { role, name } for a signed-in user, or null. role is null if none was assigned.
+  // { role, name, fullName, department, stationId } for a signed-in user, or null. name is what they sign in
+  // with; role is null if none was assigned.
   function describe(session) {
     if (!session?.user) return null;
     const role = session.user.app_metadata?.role;
-    return { role: ['admin', 'hr', 'operator'].includes(role) ? role : null, name: toName(session.user.email) };
+    return {
+      role: ['admin', 'hr', 'operator'].includes(role) ? role : null,
+      name: toName(session.user.email),
+      fullName: String(session.user.user_metadata?.full_name || ''),
+      department: String(session.user.app_metadata?.department || ''),
+      stationId: String(session.user.app_metadata?.station_id || '')
+    };
   }
 
   async function currentUser() {
@@ -80,11 +87,12 @@ window.AMSAuth = (() => {
     // Ask the server, so role changes and removed accounts show up without a new sign-in
     const { data: fresh, error: freshError } = await auth.getUser();
     if (!freshError) return describe({ user: fresh.user });
-    if (freshError.status >= 400 && freshError.status < 500) {
+    if (freshError.status >= 400 && freshError.status < 500 && ![408, 429].includes(freshError.status)) {
       await signOut();
       return null;
     }
-    return describe(data.session); // offline: the database still enforces the role
+    // Offline: use what was known at sign-in. The database still enforces the role.
+    return { ...describe(data.session), isStale: true };
   }
 
   // Admin only; the server function checks the caller
@@ -105,6 +113,16 @@ window.AMSAuth = (() => {
       throw new Error('This account has no role yet. Ask your admin for access.');
     }
     return user;
+  }
+
+  // Changes the signed-in user's own name and/or password
+  async function updateSelf({ fullName, password }) {
+    const changes = {};
+    if (fullName !== undefined) changes.data = { full_name: fullName };
+    if (password !== undefined) changes.password = password;
+    const { data, error } = await (await client()).auth.updateUser(changes);
+    if (error) throw error;
+    return describe(data);
   }
 
   function clearCaches() {
@@ -139,5 +157,5 @@ window.AMSAuth = (() => {
     }
   }
 
-  return { client, currentUser, signIn, signOut, manageUsers, toEmail, onSignedOut, fetchRecords };
+  return { client, currentUser, signIn, signOut, manageUsers, updateSelf, toEmail, onSignedOut, fetchRecords };
 })();

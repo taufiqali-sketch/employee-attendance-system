@@ -20,7 +20,7 @@ The pages use the Supabase project `vufwhzisiuutlwzwpqat`. Only the publishable 
    where email = 'you@example.com';
    ```
 
-4. Run [`schema.sql`](schema.sql). It is safe to run again and does not change existing records. It closes public access, so do this after the first admin exists.
+4. Run [`schema.sql`](schema.sql). It is safe to run again and does not change existing records. It adds a first station, Head Office (HQ), if there are none. It closes public access, so do this after the first admin exists.
 
 ## Accounts and roles
 
@@ -30,11 +30,21 @@ Admins add accounts and assign roles in the **Users** tab. An account without a 
 |---|---|
 | Admin | Everything, including users |
 | HR | All attendance and recruitment data, and CV files |
-| Operator | Kiosk only: reads employees, shifts and attendance; records today's check-ins and check-outs |
+| Operator | Kiosk only: reads employees, shifts and attendance; records today's check-ins and check-outs, at its own station if it has one |
+
+Each account has a name and a department. Admins and HR can change their own name and password under **My Account**. Only admins can change departments, or anything on an operator account.
 
 The database enforces these roles, and a change takes effect immediately. Admins cannot change their own access, so one always remains. Operators can read whole employee records, including CNIC.
 
 There is no "forgot password" email. An admin sets a new password in the **Users** tab.
+
+## Stations
+
+Admins and HR manage stations in the **Stations** tab. A station with staff or past check-ins cannot be deleted; make it inactive instead.
+
+Every check-in stores the station where it was made, so reports stay right after someone moves. An admin can lock an operator account to a station in the **Users** tab, and the database then refuses check-ins for any other station. Visiting staff can still check in there. An open kiosk picks up a station change within about five minutes.
+
+When updating the site, run `schema.sql` and deploy `manage-users` before pushing the pages.
 
 ## CV files
 

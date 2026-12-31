@@ -56,6 +56,24 @@ function checkPassword(password: unknown) {
   return password;
 }
 
+function cleanText(value: unknown, label: string) {
+  const text = String(value ?? '').trim();
+  if (text.length > 100) throw new RequestError(400, `${label} must be 100 characters or fewer.`);
+  return text;
+}
+
+// The name is the user's own to edit. Department and station sit in app_metadata, which only this function can change.
+function readDetails(body: any) {
+  const fullName = cleanText(body.fullName, 'Name');
+  if (!fullName) throw new RequestError(400, 'Enter a name.');
+  return {
+    fullName,
+    department: cleanText(body.department, 'Department'),
+    // Locks an operator's kiosk to one station; empty means any station
+    station_id: cleanText(body.stationId, 'Station'),
+  };
+}
+
 async function listUsers() {
   const users = [];
   for (let page = 1; ; page++) {
@@ -67,6 +85,9 @@ async function listUsers() {
   return users.map((u: any) => ({
     id: u.id,
     email: u.email,
+    fullName: String(u.user_metadata?.full_name || ''),
+    department: String(u.app_metadata?.department || ''),
+    stationId: String(u.app_metadata?.station_id || ''),
     role: ROLES.includes(u.app_metadata?.role) ? u.app_metadata.role : null,
     disabled: isDisabled(u),
     createdAt: u.created_at,
@@ -83,11 +104,13 @@ async function handle(req: Request) {
   if (body.action === 'create') {
     const email = String(body.email || '').trim().toLowerCase();
     if (!/^\S+@\S+\.\S+$/.test(email)) throw new RequestError(400, 'Enter a valid email address.');
+    const { fullName, department, station_id } = readDetails(body);
     const { error } = await db.auth.admin.createUser({
       email,
       password: checkPassword(body.password),
       email_confirm: true,
-      app_metadata: { role: checkRole(body.role ?? null) },
+      user_metadata: { full_name: fullName },
+      app_metadata: { role: checkRole(body.role ?? null), department, station_id },
     });
     if (error) throw error;
     return { ok: true };
@@ -95,6 +118,17 @@ async function handle(req: Request) {
 
   const id = String(body.id || '');
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new RequestError(400, 'Choose a user first.');
+
+  if (body.action === 'set_details') {
+    const { fullName, department, station_id } = readDetails(body);
+    const { error } = await db.auth.admin.updateUserById(id, {
+      user_metadata: { full_name: fullName },
+      app_metadata: { department, station_id },
+    });
+    if (error) throw error;
+    return { ok: true };
+  }
+
   // Also guarantees that at least one working admin always remains
   if (id === caller.id) throw new RequestError(400, 'You cannot change your own access. Ask another admin.');
 
