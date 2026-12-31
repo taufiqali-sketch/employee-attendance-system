@@ -62,8 +62,9 @@
       backdrop-filter: blur(2px);
     }
   </style>
+  <script src="auth.js"></script>
 </head>
-<body class="min-h-screen flex flex-col pin:h-screen pin:overflow-hidden">
+<body class="invisible min-h-screen flex flex-col pin:h-screen pin:overflow-hidden">
   <!-- Toast / Message Box (replaces alert/confirm) -->
   <div id="toastContainer" class="fixed bottom-5 right-5 z-[120] flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none"></div>
 
@@ -74,6 +75,8 @@
         <span class="text-[11px] font-bold text-white/30 tracking-widest uppercase mr-2">AMS</span>
         <a href="index.html" class="text-xs font-semibold px-3 py-1 rounded-lg text-white/55 hover:text-white hover:bg-white/10 transition">Attendance</a>
         <a href="recruitment-ats.html" class="text-xs font-semibold px-3 py-1 rounded-lg bg-white/15 text-white">Recruitment</a>
+        <span id="atsUser" class="hidden sm:block ml-auto text-xs text-white/55 truncate"></span>
+        <button id="atsLogout" type="button" class="ml-auto sm:ml-2 text-xs font-semibold px-3 py-1 rounded-lg text-white/80 hover:text-white hover:bg-white/10 transition">Logout</button>
       </div>
     </nav>
     <header class="bg-white border-b border-slate-200 shadow-sm">
@@ -313,7 +316,7 @@
           <input id="bulkCvFileInput" type="file" accept=".pdf,.doc,.docx,.txt,image/*" multiple class="hidden" />
           <div class="text-2xl mb-1">📂</div>
           <p class="text-sm font-semibold text-indigo-700">Drop multiple CVs here or click to browse</p>
-          <p class="text-xs text-slate-500 mt-1">Auto name &amp; TXT profile extraction • Metadata saved to localStorage &amp; session preview</p>
+          <p class="text-xs text-slate-500 mt-1">Auto name &amp; TXT profile extraction • PDF, Word, TXT or image, up to 10 MB each</p>
         </div>
 
         <div id="bulkStagedFilesList" class="space-y-2 hidden"></div>
@@ -598,15 +601,12 @@
     (function () {
       'use strict';
 
-      const SUPABASE_URL = 'https://vufwhzisiuutlwzwpqat.supabase.co';
-      const SUPABASE_ANON_KEY = 'sb_publishable_Db0fZMWESi_Sq6urE3V-DA_SFhZIdRi';
       const ATS_CLOUD_KINDS = ['ats_positions', 'ats_candidates'];
 
       let cloud = null;
       let cloudChannel = null;
       let cloudLoading = false;
       let cloudAttempt = 0;
-      let supabaseScriptPromise = null;
       // Last known database version of each record, as canonical JSON keyed by id
       const cloudSnapshot = { ats_positions: new Map(), ats_candidates: new Map() };
       const CLOUD_LISTS = { ats_positions: 'positions', ats_candidates: 'candidates' };
@@ -778,30 +778,6 @@
         if (btn) btn.classList.toggle('hidden', !retryable);
       }
 
-      function ensureSupabaseClient() {
-        if (window.supabase?.createClient) return Promise.resolve();
-        if (!supabaseScriptPromise) {
-          supabaseScriptPromise = new Promise((resolve, reject) => {
-            const script = document.createElement('script');
-            script.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
-            const timeout = window.setTimeout(() => {
-              reject(new Error('Supabase client library timed out. Check internet access and retry.'));
-            }, 12000);
-            script.onload = () => {
-              window.clearTimeout(timeout);
-              if (window.supabase?.createClient) resolve();
-              else reject(new Error('Supabase client loaded without createClient.'));
-            };
-            script.onerror = () => {
-              window.clearTimeout(timeout);
-              reject(new Error('Could not load Supabase client library.'));
-            };
-            document.head.appendChild(script);
-          }).catch(err => { supabaseScriptPromise = null; throw err; });
-        }
-        return supabaseScriptPromise;
-      }
-
       // Postgres jsonb does not keep key order, so compare records with sorted keys
       function canonical(value) {
         return JSON.stringify(value, (_, v) => (v && typeof v === 'object' && !Array.isArray(v)
@@ -826,26 +802,96 @@
         };
       }
 
+      // CV files: private bucket, readable by HR accounts only
+      const CV_TYPES = {
+        pdf: 'application/pdf',
+        doc: 'application/msword',
+        docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        txt: 'text/plain',
+        png: 'image/png',
+        jpg: 'image/jpeg',
+        jpeg: 'image/jpeg',
+        gif: 'image/gif',
+        webp: 'image/webp'
+      };
+      const CV_MAX_MB = 10;
+
+      function cvExtension(name) {
+        return String(name).split('.').pop().toLowerCase();
+      }
+
+      function cvPath(json) {
+        return json ? JSON.parse(json).cvFile?.path || '' : '';
+      }
+
+      function cvProblem(file) {
+        if (!CV_TYPES[cvExtension(file.name)]) return `${file.name}: use PDF, Word, TXT, PNG, JPG, GIF or WebP.`;
+        if (file.size > CV_MAX_MB * 1024 * 1024) return `${file.name} is larger than ${CV_MAX_MB} MB.`;
+        if (!file.size) return `${file.name} is empty.`;
+        return '';
+      }
+
+      async function uploadCv(candidateId, file) {
+        if (!cloud) throw new Error('Not connected to the cloud. Retry the connection first.');
+        const ext = cvExtension(file.name);
+        const path = `${candidateId}/${crypto.randomUUID()}.${ext}`;
+        const body = new Blob([file], { type: CV_TYPES[ext] });
+        const { error } = await cloud.storage.from('cvs').upload(path, body, { contentType: CV_TYPES[ext] });
+        if (error) throw error;
+        return path;
+      }
+
+      // Fetch the stored file once per page visit and keep it as a local object URL
+      async function loadCvFile(c) {
+        const path = c.cvFile?.path;
+        const cached = sessionFiles.get(c.id);
+        if (cached && cached.path === path) return cached;
+        if (!path) return null;
+        if (!cloud) throw new Error('Not connected to the cloud.');
+        const { data, error } = await cloud.storage.from('cvs').download(path);
+        if (error) throw error;
+        const mimeType = CV_TYPES[cvExtension(path)] || 'application/octet-stream';
+        const entry = { path, name: c.cvFile.name, mimeType, url: URL.createObjectURL(new Blob([data], { type: mimeType })) };
+        if (cached) URL.revokeObjectURL(cached.url);
+        sessionFiles.set(c.id, entry);
+        return entry;
+      }
+
+      async function removeCvFiles(paths) {
+        if (!paths.length) return;
+        const { error } = await cloud.storage.from('cvs').remove(paths);
+        if (!error) return;
+        console.error('Could not remove CV files:', paths, error);
+        showToast('The record was saved, but its old CV file could not be removed.', 'error');
+      }
+
       function queueCloudSync() {
         if (!cloud || cloudLoading) return;
         cloudSyncQueue = cloudSyncQueue.then(async () => {
           const client = cloud;
           if (!client || cloudLoading) return;
+          const removedFiles = [];
           for (const kind of ATS_CLOUD_KINDS) {
             const snapshot = cloudSnapshot[kind];
             const { changed, deleted } = getPendingChanges(kind);
             if (deleted.length) {
               const { error } = await client.from('ams_records').delete().eq('kind', kind).in('id', deleted);
               if (error) throw error;
+              removedFiles.push(...deleted.map((id) => cvPath(snapshot.get(id))));
               deleted.forEach((id) => snapshot.delete(id));
             }
             if (changed.length) {
               const rows = changed.map(({ id, json }) => ({ kind, id, record: JSON.parse(json) }));
               const { error } = await client.from('ams_records').upsert(rows, { onConflict: 'kind,id' });
               if (error) throw error;
-              changed.forEach(({ id, json }) => snapshot.set(id, json));
+              changed.forEach(({ id, json }) => {
+                const oldPath = cvPath(snapshot.get(id));
+                if (oldPath !== cvPath(json)) removedFiles.push(oldPath);
+                snapshot.set(id, json);
+              });
             }
           }
+          await removeCvFiles(removedFiles.filter(Boolean));
           if (cloudSyncFailed) {
             cloudSyncFailed = false;
             setCloudStatus('Cloud connected — all changes saved', true);
@@ -902,24 +948,13 @@
           setCloudStatus('Cloud connection timed out. Retry.', false, true);
         }, 45000);
         try {
-          await ensureSupabaseClient();
+          const client = await AMSAuth.client();
           if (attempt !== cloudAttempt) return;
-          cloudChannel?.unsubscribe();
+          if (cloudChannel) client.removeChannel(cloudChannel);
           cloudChannel = null;
-          cloud = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-            global: {
-              fetch: (input, options = {}) => {
-                const controller = new AbortController();
-                const timeout = window.setTimeout(() => controller.abort(), 15000);
-                return window.fetch(input, { ...options, signal: controller.signal })
-                  .finally(() => window.clearTimeout(timeout));
-              }
-            }
-          });
-          const { data, error } = await cloud.from('ams_records').select('kind,id,record').in('kind', ATS_CLOUD_KINDS);
+          const data = await AMSAuth.fetchRecords(ATS_CLOUD_KINDS);
           if (attempt !== cloudAttempt) return;
-          if (error) throw error;
-
+          cloud = client;
           // The database is the source of truth; keep only edits made here while connecting
           for (const kind of ATS_CLOUD_KINDS) {
             const pending = getPendingChanges(kind);
@@ -1471,6 +1506,8 @@
       }
 
       function deletePosition(posId) {
+        const count = state.data.candidates.filter((c) => c.positionId === posId).length;
+        if (!window.confirm(`Delete this position${count ? `, its ${count} candidate(s) and their CV files` : ''}? This cannot be undone.`)) return;
         state.data.positions = state.data.positions.filter((p) => p.id !== posId);
         state.data.candidates = state.data.candidates.filter((c) => c.positionId !== posId);
         if (state.selectedPositionId === posId) state.selectedPositionId = 'ALL';
@@ -1507,7 +1544,9 @@
 
       // Shared file staging reader
       function readFilesForStaging(files, onDone) {
-        const readPromises = files.map((file) => new Promise((resolve) => {
+        const problems = files.map(cvProblem).filter(Boolean);
+        problems.forEach((problem) => showToast(problem, 'error'));
+        const readPromises = files.filter((file) => !cvProblem(file)).map((file) => new Promise((resolve) => {
           const sizeKB = Math.max(1, Math.round(file.size / 1024));
           const extractedName = extractNameFromFilename(file.name);
           const lowerName = file.name.toLowerCase();
@@ -1542,6 +1581,54 @@
           }
         }));
         Promise.all(readPromises).then(onDone);
+      }
+
+      // Uploads each file, then adds its candidate. Returns the items that failed so they can be retried.
+      async function saveStagedCvs(form, items, { positionId, source, notes }) {
+        const button = form.querySelector('[type=submit]');
+        const label = button.textContent;
+        const today = new Date().toISOString().slice(0, 10);
+        const failed = [];
+        button.disabled = true;
+        for (const [i, item] of items.entries()) {
+          button.textContent = `Uploading ${i + 1} of ${items.length}…`;
+          const candId = `cand-${Date.now()}-${i}`;
+          let path;
+          try {
+            path = await uploadCv(candId, item.file);
+          } catch (err) {
+            failed.push(item);
+            showToast(`${item.name} was not uploaded: ${err.message}`, 'error');
+            continue;
+          }
+          sessionFiles.set(candId, { path, url: item.url, name: item.name, mimeType: CV_TYPES[cvExtension(item.name)] });
+          const profile = item.extractedProfile || extractProfileFromCvText(item.textPreview, item.name);
+          state.data.candidates.unshift(normalizeCandidate({
+            id: candId,
+            positionId,
+            name: item.extractedName,
+            phone: profile.contact,
+            contact: profile.contact,
+            email: profile.email,
+            education: profile.education,
+            age: profile.age,
+            totalExperience: profile.totalExperience,
+            lastOrganization: profile.lastOrganization,
+            lastDesignation: profile.lastDesignation,
+            noticePeriod: profile.noticePeriod,
+            source,
+            notes,
+            cvFile: { name: item.name, sizeKB: item.sizeKB, mimeType: item.mimeType, textPreview: item.textPreview, path },
+            createdAt: today
+          }));
+          saveState();
+        }
+        button.disabled = false;
+        button.textContent = label;
+        renderAll();
+        const saved = items.length - failed.length;
+        if (saved) showToast(`${saved} CV${saved > 1 ? 's' : ''} saved to ${getPositionById(positionId)?.title || 'pipeline'}.`, 'success');
+        return failed;
       }
 
       // Per-position Bulk Upload CVs Modal handlers
@@ -1634,7 +1721,7 @@
         });
       }
 
-      document.getElementById('bulkUploadForm').addEventListener('submit', (e) => {
+      document.getElementById('bulkUploadForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         const positionId = document.getElementById('bulkPositionId').value;
         const pos = getPositionById(positionId);
@@ -1649,50 +1736,12 @@
 
         const source = document.getElementById('bulkSource').value || 'Bulk Upload';
         const notes = document.getElementById('bulkNotes').value.trim();
-        const today = new Date().toISOString().slice(0, 10);
-        const count = state.bulkStagedFiles.length;
-
-        state.bulkStagedFiles.forEach((item, i) => {
-          const candId = 'cand-' + Date.now() + '-' + i;
-          sessionFiles.set(candId, { url: item.url, name: item.name, mimeType: item.mimeType });
-          const extracted = item.extractedProfile || extractProfileFromCvText(item.textPreview, item.name);
-          state.data.candidates.unshift(normalizeCandidate({
-            id: candId,
-            positionId,
-            name: item.extractedName,
-            phone: extracted.contact,
-            contact: extracted.contact,
-            email: extracted.email,
-            education: extracted.education,
-            age: extracted.age,
-            totalExperience: extracted.totalExperience,
-            lastOrganization: extracted.lastOrganization,
-            lastDesignation: extracted.lastDesignation,
-            noticePeriod: extracted.noticePeriod,
-            source,
-            notes,
-            stage: 'Pipeline',
-            selectionStatus: 'Pending',
-            interviews: {
-              gmHr: { date: '', remarks: '', currentSalary: '', currentPerksBenefits: '', expectedSalary: '', hrOfferSalary: '' },
-              hod: { date: '', remarks: '' },
-              ceo: { date: '', remarks: '' }
-            },
-            offerDate: '',
-            joiningDate: '',
-            cvFile: { name: item.name, sizeKB: item.sizeKB, mimeType: item.mimeType, textPreview: item.textPreview },
-            createdAt: today
-          }));
-        });
-
-        saveState();
-        state.bulkStagedFiles = [];
+        const failed = await saveStagedCvs(e.target, state.bulkStagedFiles, { positionId, source, notes });
+        state.bulkStagedFiles = failed;
         bulkCvFileInput.value = '';
         renderBulkStagedFiles();
-        closeModal('bulkUploadModal');
-        renderAll();
+        if (!failed.length) closeModal('bulkUploadModal');
         renderManagePositionsModal();
-        showToast(`${count} CVs saved to ${pos.title}.`, 'success');
       });
 
       // Streamlined Upload CVs Modal handlers
@@ -1772,7 +1821,7 @@
         });
       }
 
-      document.getElementById('uploadForm').addEventListener('submit', (e) => {
+      document.getElementById('uploadForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!state.data.positions.length) {
           showToast('Please create a position first.', 'error');
@@ -1784,53 +1833,15 @@
         }
 
         const positionId = document.getElementById('candPosition').value;
-        const today = new Date().toISOString().slice(0, 10);
-        const count = state.stagedFiles.length;
-
-        state.stagedFiles.forEach((item, i) => {
-          const candId = 'cand-' + Date.now() + '-' + i;
-          sessionFiles.set(candId, { url: item.url, name: item.name, mimeType: item.mimeType });
-          const extracted = item.extractedProfile || extractProfileFromCvText(item.textPreview, item.name);
-          state.data.candidates.unshift(normalizeCandidate({
-            id: candId,
-            positionId,
-            name: item.extractedName,
-            phone: extracted.contact,
-            contact: extracted.contact,
-            email: extracted.email,
-            education: extracted.education,
-            age: extracted.age,
-            totalExperience: extracted.totalExperience,
-            lastOrganization: extracted.lastOrganization,
-            lastDesignation: extracted.lastDesignation,
-            noticePeriod: extracted.noticePeriod,
-            source: 'Direct Apply',
-            notes: '',
-            stage: 'Pipeline',
-            selectionStatus: 'Pending',
-            interviews: {
-              gmHr: { date: '', remarks: '', currentSalary: '', currentPerksBenefits: '', expectedSalary: '', hrOfferSalary: '' },
-              hod: { date: '', remarks: '' },
-              ceo: { date: '', remarks: '' }
-            },
-            offerDate: '',
-            joiningDate: '',
-            cvFile: { name: item.name, sizeKB: item.sizeKB, mimeType: item.mimeType, textPreview: item.textPreview },
-            createdAt: today
-          }));
-        });
-
-        saveState();
-        state.stagedFiles = [];
+        const failed = await saveStagedCvs(e.target, state.stagedFiles, { positionId, source: 'Direct Apply', notes: '' });
+        state.stagedFiles = failed;
         cvFileInput.value = '';
         renderStagedFiles();
-        closeModal('uploadModal');
-        renderAll();
-        showToast(`${count} CV${count > 1 ? 's' : ''} saved to pipeline.`, 'success');
+        if (!failed.length) closeModal('uploadModal');
       });
 
       // Quick View CV Modal
-      function openViewCvModal(id) {
+      async function openViewCvModal(id) {
         const c = state.data.candidates.find((x) => x.id === id);
         if (!c) return;
         activeViewerCandidateId = c.id;
@@ -1851,36 +1862,11 @@
         pre.classList.add('hidden');
         notice.classList.add('hidden');
 
-        const sessionEntry = sessionFiles.get(c.id);
-        if (sessionEntry?.url) {
-          dlLink.href = sessionEntry.url;
-          dlLink.download = sessionEntry.name || fileInfo.name;
-          dlLink.classList.remove('hidden');
-        } else {
-          dlLink.classList.add('hidden');
-        }
-
-        if (fileInfo.textPreview) {
-          pre.textContent = fileInfo.textPreview;
-          pre.classList.remove('hidden');
-        } else if (sessionEntry?.url) {
-          const mime = (sessionEntry.mimeType || '').toLowerCase();
-          if (mime.startsWith('image/')) {
-            img.src = sessionEntry.url;
-            img.classList.remove('hidden');
-          } else if (mime === 'application/pdf') {
-            frame.src = sessionEntry.url;
-            frame.classList.remove('hidden');
-          } else {
-            notice.textContent = 'Binary CV attached for this session. Click Download CV or Open / Review to inspect.';
-            notice.classList.remove('hidden');
-          }
-        } else {
-          notice.textContent = 'No live session binary attached for this CV. Click Open / Review to attach a session file or view candidate details.';
-          notice.classList.remove('hidden');
-        }
-
+        dlLink.classList.add('hidden');
+        notice.textContent = 'Loading CV…';
+        notice.classList.remove('hidden');
         openModal('viewCvModal');
+        await showCvFile(c, { dlLink, frame, img, pre, notice }, () => activeViewerCandidateId === c.id);
       }
 
       document.getElementById('viewCvOpenDrawerBtn').addEventListener('click', () => {
@@ -1959,58 +1945,72 @@
         pre.classList.add('hidden');
         notice.classList.add('hidden');
 
-        const sessionEntry = sessionFiles.get(c.id);
-        if (sessionEntry?.url) {
-          dlLink.href = sessionEntry.url;
-          dlLink.download = sessionEntry.name || fileInfo.name;
+        dlLink.classList.add('hidden');
+        notice.textContent = 'Loading CV…';
+        notice.classList.remove('hidden');
+        return showCvFile(c, { dlLink, frame, img, pre, notice }, () => document.getElementById('editCandId').value === c.id);
+      }
+
+      // Fills either preview (viewer or drawer) with the stored file, falling back to its text
+      async function showCvFile(c, { dlLink, frame, img, pre, notice }, isCurrent) {
+        let file = null;
+        let problem = c.cvFile?.path ? '' : 'No CV file is stored for this candidate. Open the candidate and attach it.';
+        try {
+          file = await loadCvFile(c);
+        } catch (err) {
+          problem = `Could not load the CV file: ${err.message}`;
+        }
+        if (!isCurrent()) return;
+        notice.classList.add('hidden');
+
+        if (file) {
+          dlLink.href = file.url;
+          dlLink.download = file.name;
           dlLink.classList.remove('hidden');
-        } else {
-          dlLink.classList.add('hidden');
-        }
-
-        if (fileInfo.textPreview) {
-          pre.textContent = fileInfo.textPreview;
-          pre.classList.remove('hidden');
-          return;
-        }
-
-        if (sessionEntry?.url) {
-          const mime = (sessionEntry.mimeType || '').toLowerCase();
-          if (mime.startsWith('image/')) {
-            img.src = sessionEntry.url;
+          problem = 'This file type cannot be shown here. Use Download CV to open it.';
+          if (file.mimeType.startsWith('image/')) {
+            img.src = file.url;
             img.classList.remove('hidden');
             return;
           }
-          if (mime === 'application/pdf') {
-            frame.src = sessionEntry.url;
+          if (file.mimeType === 'application/pdf') {
+            frame.src = file.url;
             frame.classList.remove('hidden');
             return;
           }
         }
-
-        notice.textContent = sessionEntry
-          ? 'File attached for this session. Use Download CV to open it locally.'
-          : 'The original file is not stored. Attach it again above to preview or download PDF/DOC/image resumes.';
-        notice.classList.remove('hidden');
+        if (c.cvFile?.textPreview) {
+          pre.textContent = c.cvFile.textPreview;
+          pre.classList.remove('hidden');
+        }
+        if (!c.cvFile?.textPreview || !file) {
+          notice.textContent = problem;
+          notice.classList.remove('hidden');
+        }
       }
 
-      document.getElementById('drawerAttachInput').addEventListener('change', (e) => {
+      document.getElementById('drawerAttachInput').addEventListener('change', async (e) => {
         const file = e.target.files && e.target.files[0];
         const id = document.getElementById('editCandId').value;
         if (!file || !id) return;
-        const cand = state.data.candidates.find((x) => x.id === id);
-        if (!cand) return;
-
-        const prev = sessionFiles.get(id);
-        if (prev?.url) URL.revokeObjectURL(prev.url);
-        const url = URL.createObjectURL(file);
-        sessionFiles.set(id, { url, name: file.name, mimeType: file.type || 'application/octet-stream' });
+        e.target.value = '';
+        const badFile = cvProblem(file);
+        if (badFile) return showToast(badFile, 'error');
+        let path;
+        showToast('Uploading CV…');
+        try {
+          path = await uploadCv(id, file);
+        } catch (err) {
+          return showToast(`CV was not uploaded: ${err.message}`, 'error');
+        }
 
         const sizeKB = Math.max(1, Math.round(file.size / 1024));
         const isText = file.type === 'text/plain' || file.name.toLowerCase().endsWith('.txt');
         const applyExtractedToCand = (textPreview) => {
+          const cand = state.data.candidates.find((x) => x.id === id);
+          if (!cand) return removeCvFiles([path]); // deleted while the file was uploading
           const extracted = extractProfileFromCvText(textPreview, file.name, cand.contact || cand.phone || '');
-          cand.cvFile = { name: file.name, sizeKB, mimeType: file.type || 'application/octet-stream', textPreview };
+          cand.cvFile = { name: file.name, sizeKB, mimeType: CV_TYPES[cvExtension(file.name)], textPreview, path };
           if (extracted.contact && !cand.contact) cand.contact = extracted.contact;
           if (extracted.email && !cand.email) cand.email = extracted.email;
           if (extracted.education && !cand.education) cand.education = extracted.education;
@@ -2019,6 +2019,9 @@
           if (extracted.lastOrganization && !cand.lastOrganization) cand.lastOrganization = extracted.lastOrganization;
           if (extracted.lastDesignation && !cand.lastDesignation) cand.lastDesignation = extracted.lastDesignation;
           if (extracted.noticePeriod && !cand.noticePeriod) cand.noticePeriod = extracted.noticePeriod;
+          saveState();
+          showToast('CV attached.', 'success');
+          if (document.getElementById('editCandId').value !== id) return;
           document.getElementById('editContact').value = cand.contact || '';
           document.getElementById('editAge').value = cand.age || '';
           document.getElementById('editTotalExperience').value = cand.totalExperience || '';
@@ -2029,7 +2032,6 @@
           document.getElementById('drawerExtractedStatus').textContent = textPreview
             ? `Extracted fields from ${file.name}.`
             : `Attached ${file.name} (no readable text stream found).`;
-          saveState();
           renderDrawerCvPreview(cand);
         };
 
@@ -2044,8 +2046,6 @@
         } else {
           applyExtractedToCand('');
         }
-        showToast('Session CV attached.', 'success');
-        e.target.value = '';
       });
 
       document.getElementById('reextractCvBtn').addEventListener('click', () => {
@@ -2140,6 +2140,7 @@
       });
 
       document.getElementById('deleteCandidateBtn').addEventListener('click', () => {
+        if (!window.confirm('Delete this candidate and their CV file? This cannot be undone.')) return;
         const id = document.getElementById('editCandId').value;
         const entry = sessionFiles.get(id);
         if (entry?.url) URL.revokeObjectURL(entry.url);
@@ -2299,9 +2300,36 @@
       });
 
       // Initialize
-      loadState();
-      renderAll();
-      connectCloud();
+      document.getElementById('atsLogout').addEventListener('click', async () => {
+        // Let the last change reach the database before the session ends
+        await Promise.race([cloudSyncQueue, new Promise((resolve) => setTimeout(resolve, 5000))]);
+        cloud = null;
+        try {
+          await AMSAuth.signOut();
+        } finally {
+          location.replace('index.html');
+        }
+      });
+
+      async function start() {
+        const user = await AMSAuth.currentUser();
+        if (!['admin', 'hr'].includes(user?.role)) {
+          location.replace('index.html?next=recruitment');
+          return;
+        }
+        AMSAuth.onSignedOut(() => location.replace('index.html?next=recruitment'));
+        document.getElementById('atsUser').textContent = user.email;
+        loadState();
+        renderAll();
+        document.body.classList.remove('invisible');
+        connectCloud();
+      }
+
+      start().catch((err) => {
+        document.body.classList.remove('invisible');
+        setCloudStatus(`Could not start: ${err.message} Reload to try again.`);
+        showToast(err.message, 'error');
+      });
     })();
   </script>
 </body>

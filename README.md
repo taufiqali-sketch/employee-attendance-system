@@ -6,12 +6,36 @@ GitHub Pages is configured to deploy the `main` branch from the repository root.
 
 The URL will be `https://taufiqali-sketch.github.io/employee-attendance-system/`.
 
-## Shared real-time data setup
+## Setup
 
-The original attendance page is preserved and connects to the public Supabase project `vufwhzisiuutlwzwpqat`. Run the current [`schema.sql`](schema.sql) in that project's **SQL Editor**. Run it again if you previously ran an older version; the current schema also enables shared shift settings. The Supabase client is loaded without blocking the page, database requests time out after 15 seconds, and the full startup is capped at 45 seconds. Failures are shown in the page header with a **Retry** button instead of leaving the page indefinitely on “Connecting”. When connected, the page header shows **Shared cloud connected — live updates on**.
+The pages use the Supabase project `vufwhzisiuutlwzwpqat`. Only the publishable key belongs in the browser code. Never put a secret or `service_role` key in HTML or this repository.
 
-Only the anon/public key belongs in this browser app. Never put a `service_role` key in HTML or a public repository.
+1. Deploy the `manage-users` function from `supabase/functions/manage-users`.
+2. In Supabase, open **Authentication > Sign In / Providers > Email** and turn off **Confirm email**. Supabase's built-in email only reaches the project's own team; an admin approves accounts instead. Leave it on if you set up custom SMTP.
+3. Create the first account under **Authentication > Users > Add user**, then make it an admin in the SQL Editor:
 
-## Public access warning
+   ```sql
+   update auth.users
+   set raw_app_meta_data = raw_app_meta_data || '{"role": "admin"}'
+   where email = 'you@example.com';
+   ```
 
-This configuration intentionally allows anyone with the site URL to read, add, change, and delete every shared record, without server-side authentication. The original page includes a CNIC field, so any CNIC entered is publicly readable. Do not enter real CNICs, passwords, or other sensitive personal information. The username/password screen is client-side only and does not protect the public database from direct access or vandalism.
+4. Run [`schema.sql`](schema.sql). It is safe to run again and does not change existing records. It closes public access, so do this after the first admin exists.
+
+## Accounts and roles
+
+Anyone can create an account, but it can do nothing until an admin gives it a role in the **Users** tab.
+
+| Role | Access |
+|---|---|
+| Admin | Everything, including users |
+| HR | All attendance and recruitment data, and CV files |
+| Operator | Kiosk only: reads employees, shifts and attendance; records today's check-ins and check-outs |
+
+The database enforces these roles, and a change takes effect immediately. Admins cannot change their own access, so one always remains. Operators can read whole employee records, including CNIC.
+
+There is no "forgot password" email. An admin sets a new password in the **Users** tab.
+
+## CV files
+
+CVs are stored in the private `cvs` bucket, up to 10 MB each. Deleting a candidate, or replacing their CV, deletes the stored file.

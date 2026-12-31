@@ -1,3 +1,5 @@
+begin;
+
 create table if not exists public.ams_records (
   kind text not null,
   id text not null,
@@ -22,23 +24,103 @@ create unique index if not exists ams_unique_employee_code
 
 alter table public.ams_records enable row level security;
 
+-- Access is by role: 'admin', 'hr' or 'operator' in the account's app_metadata, which users
+-- cannot edit. Accounts without a role, and anyone not signed in, get nothing.
+-- The role is read from the account itself rather than the sign-in token, so changing a role
+-- or disabling an account takes effect immediately. It only ever reports the caller's own role.
+create schema if not exists private;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated;
+
+create or replace function private.app_role()
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select u.raw_app_meta_data ->> 'role'
+  from auth.users u
+  where u.id = (select auth.uid())
+    and (u.banned_until is null or u.banned_until < now())
+$$;
+
+revoke all on function private.app_role() from public, anon;
+grant execute on function private.app_role() to authenticated;
+
 drop policy if exists "Public can read shared attendance records" on public.ams_records;
-create policy "Public can read shared attendance records"
-  on public.ams_records for select to anon, authenticated using (true);
-
 drop policy if exists "Public can add shared attendance records" on public.ams_records;
-create policy "Public can add shared attendance records"
-  on public.ams_records for insert to anon, authenticated with check (true);
-
 drop policy if exists "Public can change shared attendance records" on public.ams_records;
-create policy "Public can change shared attendance records"
-  on public.ams_records for update to anon, authenticated using (true) with check (true);
-
 drop policy if exists "Public can delete shared attendance records" on public.ams_records;
-create policy "Public can delete shared attendance records"
-  on public.ams_records for delete to anon, authenticated using (true);
 
-grant select, insert, update, delete on public.ams_records to anon, authenticated;
+revoke all on public.ams_records from anon, authenticated;
+grant select, insert, update, delete on public.ams_records to authenticated;
+
+drop policy if exists "HR can manage all records" on public.ams_records;
+create policy "HR can manage all records"
+  on public.ams_records for all to authenticated
+  using ((select private.app_role()) in ('admin', 'hr'))
+  with check ((select private.app_role()) in ('admin', 'hr'));
+
+drop policy if exists "Operators can read kiosk records" on public.ams_records;
+create policy "Operators can read kiosk records"
+  on public.ams_records for select to authenticated
+  using (
+    (select private.app_role()) = 'operator'
+    and kind in ('employees', 'attendance', 'shifts')
+  );
+
+-- Kiosks may only write around today; a day either side covers time zones and night shifts.
+drop policy if exists "Operators can check in" on public.ams_records;
+create policy "Operators can check in"
+  on public.ams_records for insert to authenticated
+  with check (
+    (select private.app_role()) = 'operator'
+    and kind = 'attendance'
+    and record ->> 'date' between (current_date - 1)::text and (current_date + 1)::text
+  );
+
+drop policy if exists "Operators can check out" on public.ams_records;
+create policy "Operators can check out"
+  on public.ams_records for update to authenticated
+  using (
+    (select private.app_role()) = 'operator'
+    and kind = 'attendance'
+    and record ->> 'date' between (current_date - 1)::text and (current_date + 1)::text
+  )
+  with check (
+    (select private.app_role()) = 'operator'
+    and kind = 'attendance'
+    and record ->> 'date' between (current_date - 1)::text and (current_date + 1)::text
+  );
+
+-- CV files: private bucket, HR only
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('cvs', 'cvs', false, 10485760, array[
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'text/plain', 'image/png', 'image/jpeg', 'image/gif', 'image/webp'
+])
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "HR can read CVs" on storage.objects;
+create policy "HR can read CVs"
+  on storage.objects for select to authenticated
+  using (bucket_id = 'cvs' and (select private.app_role()) in ('admin', 'hr'));
+
+drop policy if exists "HR can upload CVs" on storage.objects;
+create policy "HR can upload CVs"
+  on storage.objects for insert to authenticated
+  with check (bucket_id = 'cvs' and (select private.app_role()) in ('admin', 'hr'));
+
+drop policy if exists "HR can delete CVs" on storage.objects;
+create policy "HR can delete CVs"
+  on storage.objects for delete to authenticated
+  using (bucket_id = 'cvs' and (select private.app_role()) in ('admin', 'hr'));
 
 do $$
 begin
@@ -53,3 +135,5 @@ begin
   end if;
 end
 $$;
+
+commit;
