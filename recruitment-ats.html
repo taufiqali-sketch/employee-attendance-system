@@ -310,6 +310,18 @@
       </div>
       <form id="bulkUploadForm" class="p-5 space-y-4 overflow-y-auto scroll-thin">
         <input type="hidden" id="bulkPositionId" />
+        <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100" role="group" aria-label="How to add CVs">
+          <button type="button" data-cv-source="file" class="px-3 py-1.5 rounded-lg text-xs font-semibold">Upload Files</button>
+          <button type="button" data-cv-source="link" class="px-3 py-1.5 rounded-lg text-xs font-semibold">Add CV Links</button>
+        </div>
+        <div data-cv-links class="hidden space-y-2">
+          <label class="block text-xs font-semibold text-slate-700" for="bulkUploadFormLinks">CV links, one per line</label>
+          <textarea id="bulkUploadFormLinks" data-cv-link-input rows="3" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500" placeholder="https://drive.google.com/file/d/..."></textarea>
+          <div class="flex items-start justify-between gap-3">
+            <p class="text-xs text-slate-500">Google Drive, OneDrive, Dropbox or any other https link. The file stays there, so its sharing settings decide who can open it.</p>
+            <button type="button" data-cv-link-add class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100">Add to List</button>
+          </div>
+        </div>
         <div id="bulkDropZone" class="border-2 border-dashed border-indigo-200 bg-indigo-50/40 hover:bg-indigo-50 rounded-2xl p-5 text-center cursor-pointer transition">
           <input id="bulkCvFileInput" type="file" accept=".pdf,.doc,.docx,.txt,image/*" multiple class="hidden" />
           <div class="text-2xl mb-1">📂</div>
@@ -361,6 +373,18 @@
           <select id="candPosition" required class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"></select>
         </div>
 
+        <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100" role="group" aria-label="How to add CVs">
+          <button type="button" data-cv-source="file" class="px-3 py-1.5 rounded-lg text-xs font-semibold">Upload Files</button>
+          <button type="button" data-cv-source="link" class="px-3 py-1.5 rounded-lg text-xs font-semibold">Add CV Links</button>
+        </div>
+        <div data-cv-links class="hidden space-y-2">
+          <label class="block text-xs font-semibold text-slate-700" for="uploadFormLinks">CV links, one per line</label>
+          <textarea id="uploadFormLinks" data-cv-link-input rows="3" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500" placeholder="https://drive.google.com/file/d/..."></textarea>
+          <div class="flex items-start justify-between gap-3">
+            <p class="text-xs text-slate-500">Google Drive, OneDrive, Dropbox or any other https link. The file stays there, so its sharing settings decide who can open it.</p>
+            <button type="button" data-cv-link-add class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100">Add to List</button>
+          </div>
+        </div>
         <div id="dropZone" class="border-2 border-dashed border-indigo-200 bg-indigo-50/40 hover:bg-indigo-50 rounded-2xl p-6 text-center cursor-pointer transition">
           <input id="cvFileInput" type="file" accept=".pdf,.doc,.docx,.txt,image/*" multiple class="hidden" />
           <div class="text-2xl mb-1">📎</div>
@@ -584,12 +608,17 @@
             <div class="flex items-center gap-2">
               <a id="cvDownloadLink" href="#" download class="hidden px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700">Download CV</a>
               <label class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 cursor-pointer">
-                Attach Session File
+                Attach File
                 <input id="drawerAttachInput" type="file" accept=".pdf,.doc,.docx,.txt,image/*" class="hidden" />
               </label>
+              <button type="button" id="drawerLinkBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-100">Add CV Link</button>
             </div>
           </div>
 
+          <div id="drawerLinkRow" class="hidden gap-2">
+            <input id="drawerLinkInput" type="url" aria-label="CV link" placeholder="https://drive.google.com/file/d/..." class="flex-1 min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" />
+            <button type="button" id="drawerLinkSave" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700">Save Link</button>
+          </div>
           <iframe id="cvFramePreview" class="w-full h-64 rounded-xl border border-slate-200 bg-white hidden" title="CV Preview"></iframe>
           <img id="cvImagePreview" alt="CV Preview" class="max-h-64 rounded-xl border border-slate-200 bg-white object-contain hidden" />
           <pre id="cvTextPreview" class="text-xs text-slate-700 bg-white border border-slate-200 rounded-xl p-3 max-h-56 overflow-y-auto whitespace-pre-wrap scroll-thin hidden"></pre>
@@ -743,6 +772,32 @@
       function cvPaths(json) {
         const record = json ? JSON.parse(json) : {};
         return [record.cvFile, ...(record.history || []).map((version) => version.cvFile)].map((file) => file?.path).filter(Boolean);
+      }
+
+      // The address if it is a usable https link, otherwise ''. Also guards links read back from the database.
+      function safeLink(value) {
+        try {
+          const url = new URL(String(value || '').trim());
+          return url.protocol === 'https:' && url.hostname.includes('.') && !url.username ? url.href : '';
+        } catch {
+          return '';
+        }
+      }
+
+      function linkProblem(value) {
+        const link = safeLink(value);
+        if (!link) return `"${String(value).slice(0, 60)}" is not a valid link. It must start with https://.`;
+        if (link.length > 2000) return 'This link is too long.';
+        if (/^https:\/\/drive\.google\.com\/(?:drive\/|.*\/folders\/)/.test(link)) return 'That link opens a Google Drive folder. Use the link of the CV file itself.';
+        return '';
+      }
+
+      function linkLabel(link) {
+        const host = new URL(link).hostname.replace(/^www\./, '');
+        if (/(?:^|\.)(?:drive|docs)\.google\.com$/.test(host)) return 'Google Drive link';
+        if (/(?:^|\.)(?:sharepoint\.com|onedrive\.live\.com|1drv\.ms)$/.test(host)) return 'OneDrive link';
+        if (/(?:^|\.)dropbox\.com$/.test(host)) return 'Dropbox link';
+        return `${host} link`;
       }
 
       function cvProblem(file) {
@@ -1504,13 +1559,13 @@
         }
         merged.phone = merged.contact;
         merged.name = chosenName;
-        merged.cvDetails.name = found.name;
-        const sameCv = old.path && old.name === cvFile.name && old.sizeKB === cvFile.sizeKB && old.textPreview === cvFile.textPreview;
-        if (!sameCv && (old.name || old.path)) {
+        merged.cvDetails.name = found.name || candidate.cvDetails?.name || '';
+        const sameCv = cvFile.link ? old.link === cvFile.link : old.path && old.name === cvFile.name && old.sizeKB === cvFile.sizeKB && old.textPreview === cvFile.textPreview;
+        if (!sameCv && (old.name || old.path || old.link)) {
           merged.history = [{
             savedAt: new Date().toISOString(),
             ...Object.fromEntries(CV_FIELDS.map((field) => [field, candidate[field] || ''])),
-            cvFile: { name: old.name || '', sizeKB: old.sizeKB || 0, path: old.path || '' }
+            cvFile: { name: old.name || '', sizeKB: old.sizeKB || 0, path: old.path || '', ...(old.link ? { link: old.link } : {}) }
           }, ...(candidate.history || [])].slice(0, MAX_VERSIONS);
         }
         return normalizeCandidate(merged);
@@ -1557,12 +1612,14 @@
       function findMatch(item, positionId) {
         const details = item.extractedProfile;
         const typed = item.typedName ?? item.extractedName;
+        const titles = state.data.positions.map((p) => p.title);
         const described = state.data.candidates.map((c) => {
           // Someone may have changed the email or phone since, so earlier ones count too
           const known = [c, c.cvDetails, ...(c.history || [])].filter(Boolean);
-          const sameName = typed.includes(' ') && known.some((version) => sameText(version.name, typed));
-          const sameFile = sameText(c.cvFile?.name, item.name);
-          const certain = (sameFile && (!c.cvFile.path || sameName)) || known.some((version) => samePerson(details, version));
+          const cleanName = (name) => CVReader.nameFromFilename(`${name || ''}.x`, titles);
+          const sameName = (item.link || typed.includes(' ')) && known.some((version) => sameText(version.name, typed) || sameText(cleanName(version.name), typed));
+          const sameFile = item.link ? known.some((version) => version.cvFile?.link === item.link) : !c.cvFile?.link && sameText(c.cvFile?.name, item.name);
+          const certain = (sameFile && (item.link || !c.cvFile.path || sameName)) || known.some((version) => samePerson(details, version));
           return { candidate: c, certain, rank: (certain ? 2 : sameName ? 1 : 0) + (c.positionId === positionId ? 0.5 : 0) };
         }).filter((m) => m.rank >= 1).sort((a, b) => b.rank - a.rank);
         return described[0] || null;
@@ -1588,8 +1645,8 @@
         const edited = DETAIL_FIELDS.filter((field) => wasEdited(field, candidate));
         const changes = DETAIL_FIELDS.filter((field) => !edited.includes(field) && item.extractedProfile[field] && item.extractedProfile[field] !== candidate[field]);
         return [
-          changes.length ? `Will fill in: ${list(changes)}.` : 'No details to fill in.',
-          edited.length ? `Keeps your changes: ${list(edited)}.` : '',
+          item.link ? 'Only the CV changes.' : changes.length ? `Will fill in: ${list(changes)}.` : 'No details to fill in.',
+          edited.length && !item.link ? `Keeps your changes: ${list(edited)}.` : '',
           'The earlier version is kept in Review.'
         ].filter(Boolean).join(' ');
       }
@@ -1610,11 +1667,12 @@
           return `
             <div class="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5" data-staged-item>
               <div class="flex items-center justify-between gap-2">
-                <span class="truncate text-slate-500" title="${escapeHtml(item.name)}">${escapeHtml(item.name)} (${item.sizeKB} KB)</span>
+                <span class="truncate text-slate-500" title="${escapeHtml(item.link || item.name)}">${escapeHtml(item.link || `${item.name} (${item.sizeKB} KB)`)}</span>
                 <button type="button" data-remove-staged="${idx}" class="text-rose-600 hover:underline font-semibold shrink-0">Remove</button>
               </div>
               <input type="text" data-staged-name="${idx}" aria-label="Candidate name for ${escapeHtml(item.name)}" value="${escapeHtml(name)}" maxlength="100" placeholder="Name not found, type it here" class="w-full rounded-lg border ${name ? 'border-slate-200' : 'border-amber-400'} bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-900" />
               ${badges.length ? `<div class="flex flex-wrap gap-1">${badges.map(([label, value]) => `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-medium break-all">${label}: ${escapeHtml(value)}</span>`).join('')}</div>` : ''}
+              ${item.link ? '<p class="text-slate-600">Linked CVs cannot be read automatically. Type the name here and add other details in Review.</p>' : ''}
               ${item.problem ? warning(`${item.problem} The file will be saved, but add the details yourself.`) : ''}
               ${twin >= 0 ? warning(`Looks like the same person as ${items[twin].name} in this list. Remove one of them.`) : ''}
               ${match && !canUpdate ? warning(`${match.candidate.name} is already a candidate for ${getPositionById(match.candidate.positionId)?.title || 'another position'}.`) : ''}
@@ -1629,7 +1687,7 @@
 
         container.querySelectorAll('[data-remove-staged]').forEach((btn) => btn.addEventListener('click', () => {
           const [removed] = items.splice(Number(btn.getAttribute('data-remove-staged')), 1);
-          URL.revokeObjectURL(removed.url);
+          if (removed.url) URL.revokeObjectURL(removed.url);
           rerender();
         }));
         container.querySelectorAll('[data-staged-name]').forEach((input) => {
@@ -1642,11 +1700,57 @@
         }));
       }
 
+      // The Upload Files / Add CV Links switch of an upload window
+      function setCvSource(form, source) {
+        form.querySelectorAll('[data-cv-source]').forEach((btn) => {
+          const active = btn.dataset.cvSource === source;
+          btn.setAttribute('aria-pressed', active);
+          btn.classList.toggle('bg-white', active);
+          btn.classList.toggle('shadow-sm', active);
+          btn.classList.toggle('text-indigo-700', active);
+          btn.classList.toggle('text-slate-600', !active);
+        });
+        form.querySelector('[data-cv-links]').classList.toggle('hidden', source !== 'link');
+        form.querySelector('#dropZone, #bulkDropZone').classList.toggle('hidden', source !== 'file');
+      }
+
+      function resetCvSource(form) {
+        form.querySelector('[data-cv-link-input]').value = '';
+        setCvSource(form, 'file');
+      }
+
+      // Moves typed links into the list. Returns false if one of them needs correcting.
+      function stageLinks(form, items, rerender) {
+        const input = form.querySelector('[data-cv-link-input]');
+        const lines = input.value.split(/\s+/).filter(Boolean);
+        const wrong = lines.filter((line) => linkProblem(line));
+        for (const line of lines.filter((l) => !wrong.includes(l))) {
+          const link = safeLink(line);
+          if (items.some((item) => item.link === link)) continue;
+          items.push({ link, name: linkLabel(link), sizeKB: 0, mimeType: '', extractedName: '', textPreview: '', extractedProfile: { name: '' }, problem: '' });
+        }
+        input.value = wrong.join('\n');
+        if (lines.length) rerender();
+        if (wrong.length) showToast(linkProblem(wrong[0]), 'error');
+        return !wrong.length;
+      }
+
+      function setUpCvSource(form, getItems, rerender) {
+        form.querySelectorAll('[data-cv-source]').forEach((btn) => btn.addEventListener('click', () => setCvSource(form, btn.dataset.cvSource)));
+        form.querySelector('[data-cv-link-add]').addEventListener('click', () => {
+          if (!form.querySelector('[data-cv-link-input]').value.trim()) return showToast('Paste a link first.', 'error');
+          stageLinks(form, getItems(), rerender);
+        });
+        setCvSource(form, 'file');
+      }
+      setUpCvSource(document.getElementById('bulkUploadForm'), () => state.bulkStagedFiles, () => renderBulkStagedFiles());
+      setUpCvSource(document.getElementById('uploadForm'), () => state.stagedFiles, () => renderStagedFiles());
+
       // Uploads each file, then adds or updates its candidate. Returns the items that failed so they can be retried.
       async function saveStagedCvs(form, items, { positionId, source, notes }) {
         const unnamed = items.findIndex((item) => !stagedName(item, positionId).trim());
         if (unnamed >= 0) {
-          showToast(`Enter a name for ${items[unnamed].name}.`, 'error');
+          showToast(`Enter a name for ${items[unnamed].link || items[unnamed].name}.`, 'error');
           form.querySelector(`[data-staged-name="${unnamed}"]`)?.focus();
           return items;
         }
@@ -1661,18 +1765,18 @@
         });
         button.disabled = true;
         for (const [i, item] of items.entries()) {
-          button.textContent = `Uploading ${i + 1} of ${items.length}…`;
+          button.textContent = `Saving ${i + 1} of ${items.length}…`;
           const candId = plan[i].updateId || `cand-${Date.now()}-${i}`;
           let path;
           try {
-            path = await uploadCv(candId, item.file);
+            if (!item.link) path = await uploadCv(candId, item.file);
           } catch (err) {
             failed.push(item);
             showToast(`${item.name} was not uploaded: ${err.message}`, 'error');
             continue;
           }
-          sessionFiles.set(candId, { path, url: item.url, name: item.name, mimeType: item.mimeType });
-          const cvFile = { name: item.name, sizeKB: item.sizeKB, mimeType: item.mimeType, textPreview: item.textPreview, path };
+          if (path) sessionFiles.set(candId, { path, url: item.url, name: item.name, mimeType: item.mimeType });
+          const cvFile = item.link ? { name: item.name, link: item.link, sizeKB: 0, mimeType: '', textPreview: '' } : { name: item.name, sizeKB: item.sizeKB, mimeType: item.mimeType, textPreview: item.textPreview, path };
           const found = item.extractedProfile;
           const existing = state.data.candidates.findIndex((c) => c.id === plan[i].updateId);
           if (existing >= 0) {
@@ -1716,6 +1820,7 @@
         document.getElementById('bulkNotes').value = '';
         document.getElementById('bulkUploadSubtitle').textContent = `Position: ${pos.title} (${pos.department || 'General'})`;
         renderBulkStagedFiles();
+        resetCvSource(document.getElementById('bulkUploadForm'));
         openModal('bulkUploadModal');
       }
 
@@ -1758,8 +1863,9 @@
           showToast('Invalid position selected.', 'error');
           return;
         }
+        if (!stageLinks(e.target, state.bulkStagedFiles, renderBulkStagedFiles)) return;
         if (!state.bulkStagedFiles.length) {
-          showToast('Please select or drop at least one CV file.', 'error');
+          showToast('Add at least one CV file or link.', 'error');
           return;
         }
 
@@ -1817,8 +1923,9 @@
           showToast('Please create a position first.', 'error');
           return;
         }
+        if (!stageLinks(e.target, state.stagedFiles, renderStagedFiles)) return;
         if (!state.stagedFiles.length) {
-          showToast('Please select or drop at least one CV file.', 'error');
+          showToast('Add at least one CV file or link.', 'error');
           return;
         }
 
@@ -1839,7 +1946,7 @@
         const fileInfo = c.cvFile || { name: 'Uploaded_CV.pdf', sizeKB: 0, mimeType: '', textPreview: '' };
 
         document.getElementById('viewCvTitle').textContent = `${c.name} — ${fileInfo.name}`;
-        document.getElementById('viewCvSubtitle').textContent = `${pos ? pos.title : 'Unassigned'} • ${fileInfo.sizeKB || 0} KB`;
+        document.getElementById('viewCvSubtitle').textContent = `${pos ? pos.title : 'Unassigned'} • ${fileInfo.link ? 'Linked CV' : `${fileInfo.sizeKB || 0} KB`}`;
 
         const dlLink = document.getElementById('viewCvDownloadLink');
         const frame = document.getElementById('viewCvFrame');
@@ -1931,7 +2038,9 @@
         const notice = document.getElementById('cvFallbackNotice');
 
         const fileInfo = c.cvFile || { name: 'No file attached', sizeKB: 0, mimeType: '', textPreview: '' };
-        metaEl.textContent = `${fileInfo.name} (${fileInfo.sizeKB || 0} KB)`;
+        metaEl.textContent = fileInfo.link ? fileInfo.name : `${fileInfo.name} (${fileInfo.sizeKB || 0} KB)`;
+        document.getElementById('drawerLinkRow').classList.add('hidden');
+        document.getElementById('drawerLinkRow').classList.remove('flex');
 
         frame.classList.add('hidden');
         img.classList.add('hidden');
@@ -1946,6 +2055,17 @@
 
       // Fills either preview (viewer or drawer) with the stored file, falling back to its text
       async function showCvFile(c, { dlLink, frame, img, pre, notice }, isCurrent) {
+        const link = safeLink(c.cvFile?.link);
+        dlLink.textContent = link ? 'Open CV' : 'Download CV';
+        dlLink.toggleAttribute('download', !link);
+        dlLink.target = link ? '_blank' : '';
+        dlLink.rel = link ? 'noopener noreferrer' : '';
+        if (link) {
+          dlLink.href = link;
+          dlLink.classList.remove('hidden');
+          notice.textContent = `This CV is a ${c.cvFile.name}. Click Open CV to see it in a new tab. If it does not open, ask its owner to share it with you.`;
+          return;
+        }
         let file = null;
         // Without a stored file, any saved text came from the old reader and is unreadable
         const text = c.cvFile?.path ? c.cvFile.textPreview : '';
@@ -1983,6 +2103,43 @@
           notice.classList.remove('hidden');
         }
       }
+
+      document.getElementById('drawerLinkBtn').addEventListener('click', () => {
+        const row = document.getElementById('drawerLinkRow');
+        const show = row.classList.contains('hidden');
+        row.classList.toggle('hidden', !show);
+        row.classList.toggle('flex', show);
+        const cand = state.data.candidates.find((x) => x.id === document.getElementById('editCandId').value);
+        const input = document.getElementById('drawerLinkInput');
+        input.value = cand?.cvFile?.link || '';
+        if (show) input.focus();
+      });
+      document.getElementById('drawerLinkInput').addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault(); // would save and close the whole form
+        document.getElementById('drawerLinkSave').click();
+      });
+      document.getElementById('drawerLinkSave').addEventListener('click', () => {
+        const id = document.getElementById('editCandId').value;
+        const cand = state.data.candidates.find((x) => x.id === id);
+        const value = document.getElementById('drawerLinkInput').value;
+        if (!cand) return;
+        const wrong = linkProblem(value);
+        if (wrong) return showToast(wrong, 'error');
+        const link = safeLink(value);
+        const merged = mergeCv(cand, { name: '' }, { name: linkLabel(link), link, sizeKB: 0, mimeType: '', textPreview: '' }, cand.name);
+        state.data.candidates = state.data.candidates.map((x) => (x.id === id ? merged : x));
+        saveState();
+        renderAll();
+        // Junk details may have been cleared; anything typed but not saved stays
+        for (const field of CV_FIELDS) {
+          const input = document.getElementById(DETAIL_INPUTS[field]);
+          if (input.value.trim() === String(cand[field] || '').trim()) input.value = merged[field] || '';
+        }
+        renderDrawerCvPreview(merged);
+        renderCandidateHistory(merged);
+        showToast('CV link saved.', 'success');
+      });
 
       document.getElementById('drawerAttachInput').addEventListener('change', async (e) => {
         const file = e.target.files && e.target.files[0];
@@ -2033,7 +2190,7 @@
               <div class="text-slate-500">Replaced on ${escapeHtml(new Date(version.savedAt).toLocaleString())}</div>
               ${different.map((field) => `<div class="text-slate-600 break-words">${DETAIL_LABELS[field]}: ${escapeHtml(version[field])}</div>`).join('') || '<div class="text-slate-500">Same details as now.</div>'}
               <div class="flex flex-wrap gap-2 pt-1">
-                ${version.cvFile?.path ? `<button type="button" data-version-cv="${idx}" class="px-2.5 py-1 rounded-lg font-semibold border border-slate-200 hover:bg-slate-50">Download CV</button>` : '<span class="text-slate-500">Its CV file was never stored.</span>'}
+                ${safeLink(version.cvFile?.link) ? `<a href="${escapeHtml(safeLink(version.cvFile.link))}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg font-semibold border border-slate-200 hover:bg-slate-50">Open CV</a>` : version.cvFile?.path ? `<button type="button" data-version-cv="${idx}" class="px-2.5 py-1 rounded-lg font-semibold border border-slate-200 hover:bg-slate-50">Download CV</button>` : '<span class="text-slate-500">Its CV file was never stored.</span>'}
                 ${different.length ? `<button type="button" data-version-restore="${idx}" class="px-2.5 py-1 rounded-lg font-semibold border border-indigo-200 text-indigo-700 hover:bg-indigo-50">Use These Details</button>` : ''}
               </div>
             </div>`;
@@ -2071,6 +2228,7 @@
         const cand = state.data.candidates.find((x) => x.id === id);
         if (!cand) return;
         const status = document.getElementById('drawerExtractedStatus');
+        if (cand.cvFile?.link) return showToast('A linked CV cannot be read. Attach the file instead.', 'error');
         if (!cand.cvFile?.path) return showToast('No CV file is stored for this candidate. Attach it first.', 'error');
         status.textContent = 'Reading CV…';
         let result;
@@ -2196,6 +2354,7 @@
         state.stagedFiles = [];
         cvFileInput.value = '';
         renderStagedFiles();
+        resetCvSource(document.getElementById('uploadForm'));
         openModal('uploadModal');
       });
       document.getElementById('closeDrawerBtn').addEventListener('click', closeDrawer);
@@ -2265,7 +2424,7 @@
             c.interviews?.ceo?.remarks || '',
             c.offerDate || '',
             c.joiningDate || '',
-            c.cvFile?.name || '',
+            c.cvFile?.link || c.cvFile?.name || '',
             c.notes || ''
           ];
         });
